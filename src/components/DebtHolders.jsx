@@ -676,9 +676,14 @@ export default function DebtHolders({
                                     </div>
 
                                     {isExpanded && (
-                                        <div className="px-3 pb-4 bg-black/40 pt-3">
+                                        <motion.div
+                                            initial={{ opacity: 0, y: -4 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                                            className="px-3 pb-4 bg-black/40 pt-3 will-change-[transform,opacity]"
+                                        >
                                             {renderHistoryPanel(holder)}
-                                        </div>
+                                        </motion.div>
                                     )}
                                 </div>
                             );

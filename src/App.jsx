@@ -618,18 +618,17 @@ function AuthenticatedApp() {
           clearAll={clearAll}
         />
         <div className="w-full max-w-7xl mx-auto relative min-h-screen overflow-x-hidden border-x border-white/5 md:border-none pt-20 md:pt-20 bg-[#050505]">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" onExitComplete={() => window.scrollTo(0, 0)}>
             <motion.div
               key={location.pathname}
               variants={pageVariants}
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.15, ease: 'easeOut' }}
-              className="w-full min-h-screen bg-[#050505]"
+              className="w-full min-h-screen bg-[#050505] will-change-[transform,opacity]"
             >
               <Suspense fallback={<ViewLoading />}>
-                <Routes>
+                <Routes location={location}>
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/dashboard" element={
                     <Dashboard

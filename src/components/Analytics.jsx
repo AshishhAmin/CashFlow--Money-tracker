@@ -312,7 +312,7 @@ export default function Analytics({ transactions = [], currency }) {
                                     <motion.div
                                         initial={{ width: 0 }}
                                         animate={{ width: `${Math.max(0, Math.min(savingsRate, 100))}%` }}
-                                        transition={{ duration: 1.5, ease: "circOut" }}
+                                        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                                         className="h-full bg-gradient-to-r from-neon-green/50 to-neon-green rounded-full shadow-neon"
                                     />
                                 </div>

@@ -2,6 +2,7 @@ import { Home, BarChart2, CreditCard, HandCoins, User } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
 import { FEATURES } from '../utils/featureFlags';
+import { SNAPPY_SPRING } from '../utils/motionConfig';
 
 export default function BottomNav() {
     const location = useLocation();
@@ -15,30 +16,33 @@ export default function BottomNav() {
 
     return (
         <div className="fixed bottom-4 pb-[env(safe-area-inset-bottom)] left-4 right-4 max-w-lg mx-auto md:hidden z-50">
-            <div className="glass-card flex justify-around items-center px-2 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.5)] border-white/10">
+            <div className="bg-surface-dark/90 backdrop-blur-lg border border-white/10 rounded-3xl flex justify-around items-center px-2 py-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.6)]">
                 {navItems.map((item) => {
                     const isActive = location.pathname === item.path;
                     return (
                         <Link
                             key={item.id}
                             to={item.path}
-                            className="relative flex flex-col items-center gap-1 py-1 px-2 min-w-[60px] transition-all duration-300"
+                            className="relative flex flex-col items-center gap-1 py-1 px-2 min-w-[60px] active:scale-95 transition-transform duration-100"
                         >
-                            <motion.div
-                                animate={isActive ? { y: -4, scale: 1.1 } : { y: 0, scale: 1 }}
-                                className={`p-2 rounded-2xl transition-colors ${isActive ? 'bg-neon-green text-black shadow-neon' : 'text-gray-500 hover:text-white'}`}
+                            <div className="relative p-2 rounded-2xl">
+                                {isActive && (
+                                    <motion.div
+                                        layoutId="bottom-nav-pill"
+                                        transition={SNAPPY_SPRING}
+                                        className="absolute inset-0 bg-neon-green rounded-2xl shadow-neon"
+                                    />
+                                )}
+                                <item.icon
+                                    size={20}
+                                    className={`relative z-10 transition-colors duration-150 ${isActive ? 'text-black' : 'text-gray-500'}`}
+                                />
+                            </div>
+                            <span
+                                className={`text-[10px] font-black uppercase tracking-tight transition-colors duration-150 ${isActive ? 'text-neon-green' : 'text-gray-500'}`}
                             >
-                                <item.icon size={20} />
-                            </motion.div>
-                            <span className={`text-[10px] font-black uppercase tracking-tighter transition-all duration-300 ${isActive ? 'opacity-100 scale-110 text-neon-green' : 'opacity-40 scale-100 text-gray-400'}`}>
                                 {item.label}
                             </span>
-                            {isActive && (
-                                <motion.div
-                                    layoutId="bottom-nav-active"
-                                    className="absolute -bottom-1 w-1 h-1 bg-neon-green rounded-full shadow-neon"
-                                />
-                            )}
                         </Link>
                     );
                 })}

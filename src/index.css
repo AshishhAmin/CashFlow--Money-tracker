@@ -22,17 +22,26 @@
   body {
     @apply bg-app-black text-white font-sans antialiased selection:bg-neon-green/30;
     overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
   }
 }
 
 @layer components {
   .glass {
-    @apply bg-white/10 border border-white/10 shadow-glass;
-    @apply backdrop-blur-md md:backdrop-blur-xl;
+    @apply bg-white/[0.07] border border-white/10 shadow-glass;
+    @apply backdrop-blur-none md:backdrop-blur-xl;
   }
 
   .glass-card {
-    @apply bg-surface-dark/90 md:bg-surface-dark/40 border border-white/5 rounded-3xl shadow-2xl;
+    @apply bg-surface-dark/95 md:bg-surface-dark/40 border border-white/5 rounded-3xl shadow-2xl;
     @apply backdrop-blur-none md:backdrop-blur-xl;
   }
 
@@ -57,6 +66,10 @@
 
   .scrollbar-premium::-webkit-scrollbar {
     width: 4px;
+  }
+
+  .scrollbar-premium {
+    -webkit-overflow-scrolling: touch;
   }
 
   .scrollbar-premium::-webkit-scrollbar-track {

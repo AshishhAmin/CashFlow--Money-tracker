@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Calendar, X, Pencil, Trash2, Filter, ChevronDown } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { getRelativeTime } from '../utils/dateUtils';
+import { SMOOTH_EASE } from '../utils/motionConfig';
 import CalendarFilter from './CalendarFilter';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -132,18 +133,15 @@ export default function ActivityList({ transactions, onDelete, onEdit }) {
 
             {/* Compact Scrollable List */}
             <div className="space-y-2 flex-1 max-h-[340px] md:max-h-[380px] overflow-y-auto pr-1.5 scrollbar-premium">
-                <AnimatePresence mode="popLayout">
-                    {filteredTransactions.length > 0 ? (
-                        filteredTransactions.map((tx) => (
-                            <motion.div
-                                key={tx.id}
-                                layout
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                transition={{ duration: 0.12 }}
-                                className="group relative flex items-center justify-between gap-2 glass-card p-2.5 md:p-3 rounded-2xl border-white/5 hover:bg-white/5 transition-all cursor-pointer"
-                            >
+                {filteredTransactions.length > 0 ? (
+                    filteredTransactions.map((tx) => (
+                        <motion.div
+                            key={tx.id}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.16, ease: SMOOTH_EASE }}
+                            className="group relative flex items-center justify-between gap-2 glass-card p-2.5 md:p-3 rounded-2xl border-white/5 md:hover:bg-white/5 transition-colors duration-150 cursor-pointer will-change-[transform,opacity]"
+                        >
                                 <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
                                     <div className={`p-2 rounded-xl shadow-lg shrink-0 ${tx.bg} ${tx.color} group-hover:scale-105 transition-transform duration-300`}>
                                         <tx.icon size={16} />
@@ -207,16 +205,15 @@ export default function ActivityList({ transactions, onDelete, onEdit }) {
                                 </div>
                             </motion.div>
                         ))
-                    ) : (
-                        <div className="flex flex-col items-center justify-center py-12 text-center glass-card border-dashed border-white/10">
-                            <div className="p-4 rounded-full bg-white/5 text-gray-600 mb-4">
-                                <Filter size={32} />
-                            </div>
-                            <p className="text-gray-500 text-[10px] font-black uppercase tracking-[0.2em]">Silence in the stream</p>
-                            <p className="text-gray-600 text-[10px] mt-1">No data matching your current filters</p>
+                ) : (
+                    <div className="flex flex-col items-center justify-center py-12 text-center glass-card border-dashed border-white/10">
+                        <div className="p-4 rounded-full bg-white/5 text-gray-600 mb-4">
+                            <Filter size={32} />
                         </div>
-                    )}
-                </AnimatePresence>
+                        <p className="text-gray-500 text-[10px] font-black uppercase tracking-[0.2em]">Silence in the stream</p>
+                        <p className="text-gray-600 text-[10px] mt-1">No data matching your current filters</p>
+                    </div>
+                )}
             </div>
 
             <ConfirmDialog
