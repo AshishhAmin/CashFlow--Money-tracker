@@ -233,7 +233,7 @@ export default function Analytics({ transactions = [], currency }) {
                     <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-[0.3em] mt-1">Spending Insights</p>
                 </motion.div>
 
-                <div className="w-full md:w-auto flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar md:justify-end">
+                <div className="w-full md:w-auto flex flex-wrap items-center gap-2 md:justify-end">
                     {/* View Toggle */}
                     <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
                         {['charts', 'reports'].map((v) => (
@@ -275,7 +275,7 @@ export default function Analytics({ transactions = [], currency }) {
                         className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-12 gap-4 md:gap-6 mb-8 auto-rows-min"
                     >
                         {/* 1. Hero Savings Rate Card - Large Bento */}
-                        <motion.div variants={item} className="md:col-span-4 lg:col-span-8 glass-card p-6 md:p-10 relative overflow-hidden group min-h-[300px] flex flex-col justify-between">
+                        <motion.div variants={item} className="md:col-span-4 lg:col-span-8 glass-card p-5 md:p-10 relative overflow-hidden group min-h-[210px] md:min-h-[300px] flex flex-col justify-between">
                             <div className="hidden md:block absolute -top-20 -right-20 w-80 h-80 bg-neon-green/10 blur-[100px] rounded-full group-hover:bg-neon-green/20 transition-all duration-1000" />
                             <div className="relative z-10">
                                 <div className="flex justify-between items-start mb-6">
@@ -435,7 +435,7 @@ export default function Analytics({ transactions = [], currency }) {
                                                 labelStyle={{ color: 'rgba(255,255,255,0.5)', marginBottom: '4px' }}
                                                 wrapperStyle={{ zIndex: 100 }}
                                             />
-                                            <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 10, fontWeight: 900 }} dy={10} />
+                                            <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={14} interval="preserveStartEnd" tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 10, fontWeight: 900 }} dy={10} />
                                             <Bar dataKey="amount" radius={[8, 8, 8, 8]} isAnimationActive={window.innerWidth > 768}>
                                                 {chartData.map((entry, index) => (
                                                     <Cell
@@ -466,7 +466,7 @@ export default function Analytics({ transactions = [], currency }) {
                                                     <stop offset="95%" stopColor="#ADFF2F" stopOpacity={0} />
                                                 </linearGradient>
                                             </defs>
-                                            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 10, fontWeight: 900 }} dy={10} />
+                                            <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={24} interval="preserveStartEnd" tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 10, fontWeight: 900 }} dy={10} />
                                             <Tooltip
                                                 formatter={(value) => [`${currency.symbol}${Number(value).toLocaleString()}`, 'Net Balance']}
                                                 contentStyle={{
@@ -524,7 +524,7 @@ export default function Analytics({ transactions = [], currency }) {
                                 <h3 className="text-lg md:text-xl font-black text-white uppercase tracking-tight mb-2">Spending Split</h3>
                                 <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-6">{periodLabel} share by category</p>
                                 {topCategories.length > 0 ? (
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                                         {topCategories.map((cat, i) => (
                                             <div key={i} className="flex items-center justify-between gap-2 bg-white/5 px-3 py-2 rounded-xl border border-white/5">
                                                 <div className="flex items-center gap-2 min-w-0">

@@ -142,29 +142,51 @@ export default function ActivityList({ transactions, onDelete, onEdit }) {
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
                                 transition={{ duration: 0.12 }}
-                                className="group relative flex items-center justify-between glass-card p-2.5 md:p-3 rounded-2xl border-white/5 hover:bg-white/5 transition-all cursor-pointer"
+                                className="group relative flex items-center justify-between gap-2 glass-card p-2.5 md:p-3 rounded-2xl border-white/5 hover:bg-white/5 transition-all cursor-pointer"
                             >
-                                <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+                                <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
                                     <div className={`p-2 rounded-xl shadow-lg shrink-0 ${tx.bg} ${tx.color} group-hover:scale-105 transition-transform duration-300`}>
                                         <tx.icon size={16} />
                                     </div>
                                     <div className="min-w-0">
                                         <h3 className="text-white font-black text-xs md:text-sm tracking-tight truncate">{tx.title}</h3>
-                                        <div className="flex items-center gap-2 mt-0.5">
-                                            <span className="text-gray-500 text-[8px] md:text-[9px] font-black uppercase tracking-widest">{tx.category}</span>
+                                        <div className="flex items-center gap-1.5 md:gap-2 mt-0.5">
+                                            <span className="text-gray-500 text-[8px] md:text-[9px] font-black uppercase tracking-widest shrink-0">{tx.category}</span>
                                             <span className="w-1 h-1 bg-gray-700 rounded-full shrink-0"></span>
                                             <span className="text-gray-600 text-[8px] md:text-[9px] font-black uppercase tracking-widest truncate">{getRelativeTime(tx.date)}</span>
                                         </div>
                                     </div>
                                 </div>
-                                <div className="text-right mr-1 shrink-0 group-hover:opacity-0 transition-opacity">
-                                    <p className={`font-black text-sm md:text-base tracking-tighter tabular-nums ${tx.amount.startsWith('+') ? 'text-neon-green' : 'text-white'}`}>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <p className={`font-black text-sm md:text-base tracking-tighter tabular-nums md:mr-1 md:group-hover:opacity-0 transition-opacity ${tx.amount.startsWith('+') ? 'text-neon-green' : 'text-white'}`}>
                                         {tx.amount}
                                     </p>
+
+                                    {/* Always-visible compact actions on mobile */}
+                                    <div className="flex items-center gap-1 md:hidden">
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); onEdit(tx); }}
+                                            className="p-1.5 glass text-gray-400 active:text-white rounded-lg"
+                                            aria-label={`Edit ${tx.title}`}
+                                        >
+                                            <Pencil size={13} />
+                                        </button>
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setConfirmDelete({ isOpen: true, txId: tx.id, txData: tx });
+                                            }}
+                                            className="p-1.5 glass text-neon-red/80 active:text-neon-red rounded-lg"
+                                            aria-label={`Delete ${tx.title}`}
+                                        >
+                                            <Trash2 size={13} />
+                                        </button>
+                                    </div>
                                 </div>
 
-                                {/* Actions overlay */}
-                                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-all">
+                                {/* Hover actions overlay on desktop */}
+                                <div className="hidden md:flex absolute right-2.5 top-1/2 -translate-y-1/2 gap-1.5 opacity-0 group-hover:opacity-100 transition-all">
                                     <button
                                         onClick={(e) => { e.stopPropagation(); onEdit(tx); }}
                                         className="p-2 glass text-gray-400 hover:text-white rounded-xl hover:bg-white/10 transition-all"

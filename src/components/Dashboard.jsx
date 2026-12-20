@@ -221,7 +221,7 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                     </button>
 
                     {isMonthMenuOpen && (
-                        <div className="absolute right-0 top-full mt-2 w-48 glass-card border border-white/10 p-1.5 z-50 shadow-2xl max-h-64 overflow-y-auto scrollbar-premium">
+                        <div className="absolute left-0 sm:left-auto right-0 top-full mt-2 w-full sm:w-48 glass-card border border-white/10 p-1.5 z-50 shadow-2xl max-h-64 overflow-y-auto scrollbar-premium">
                             <button
                                 type="button"
                                 onClick={() => {

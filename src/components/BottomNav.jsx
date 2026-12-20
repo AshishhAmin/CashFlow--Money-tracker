@@ -14,7 +14,7 @@ export default function BottomNav() {
     ];
 
     return (
-        <div className="fixed bottom-6 left-4 right-4 max-w-lg mx-auto md:hidden z-50">
+        <div className="fixed bottom-4 pb-[env(safe-area-inset-bottom)] left-4 right-4 max-w-lg mx-auto md:hidden z-50">
             <div className="glass-card flex justify-around items-center px-2 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.5)] border-white/10">
                 {navItems.map((item) => {
                     const isActive = location.pathname === item.path;
@@ -22,7 +22,7 @@ export default function BottomNav() {
                         <Link
                             key={item.id}
                             to={item.path}
-                            className="relative flex flex-col items-center gap-1 py-1 px-2 min-w-[52px] transition-all duration-300"
+                            className="relative flex flex-col items-center gap-1 py-1 px-2 min-w-[60px] transition-all duration-300"
                         >
                             <motion.div
                                 animate={isActive ? { y: -4, scale: 1.1 } : { y: 0, scale: 1 }}

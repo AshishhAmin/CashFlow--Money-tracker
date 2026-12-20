@@ -236,6 +236,134 @@ export default function DebtHolders({
         );
     };
 
+    const renderHistoryPanel = (holder) => {
+        const history = holder.history || [];
+        return (
+            <div className="rounded-2xl border border-white/5 bg-white/[0.02] overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 border-b border-white/5">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <History size={13} className="text-neon-green shrink-0" />
+                        <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest truncate">
+                            History for {holder.name} ({history.length})
+                        </span>
+                    </div>
+                    <button
+                        onClick={() => handleOpenAdd(holder.name)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neon-green/10 border border-neon-green/20 text-neon-green text-[9px] font-black uppercase tracking-widest hover:bg-neon-green/20 transition-all shrink-0"
+                    >
+                        <Plus size={11} />
+                        Add Entry
+                    </button>
+                </div>
+
+                <div className="divide-y divide-white/5">
+                    {history.map((entry) => {
+                        const isNegative = Number(entry.amount) < 0;
+                        const entrySettled = Boolean(entry.settled);
+
+                        return (
+                            <div
+                                key={entry.id}
+                                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 px-3.5 sm:px-4 py-3 hover:bg-white/[0.02] transition-colors"
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="p-1.5 rounded-lg bg-white/5 text-gray-400 shrink-0">
+                                        <Calendar size={12} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-xs font-bold text-white">
+                                                {formatHistoryDate(entry.date)}
+                                            </span>
+                                            <span
+                                                className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${entrySettled
+                                                    ? 'bg-brand-blue/10 text-brand-blue'
+                                                    : 'bg-brand-yellow/10 text-brand-yellow'
+                                                    }`}
+                                            >
+                                                {entrySettled ? 'Settled' : 'Pending'}
+                                            </span>
+                                            {entry.isAdjustment && (
+                                                <span className="px-1.5 py-0.5 rounded bg-white/5 text-gray-400 text-[8px] font-black uppercase tracking-wider">
+                                                    Adjustment
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                                            {entry.note || 'No note added'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0 pl-9 sm:pl-0">
+                                    <span
+                                        className={`text-sm font-black tabular-nums ${entrySettled
+                                            ? 'text-gray-400 line-through'
+                                            : isNegative
+                                                ? 'text-neon-red'
+                                                : 'text-neon-green'
+                                            }`}
+                                    >
+                                        {isNegative ? '−' : ''}
+                                        {symbol}
+                                        {formatAmount(Math.abs(entry.amount))}
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                        {onToggleHistoryEntrySettled && (
+                                            <button
+                                                onClick={() =>
+                                                    onToggleHistoryEntrySettled(
+                                                        holder.id,
+                                                        entry.id,
+                                                        holder.duplicateIds || []
+                                                    )
+                                                }
+                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest transition-all border ${entrySettled
+                                                    ? 'bg-white/5 border-white/5 text-gray-300 hover:bg-white/10'
+                                                    : 'bg-neon-green/10 border-neon-green/20 text-neon-green hover:bg-neon-green/20'
+                                                    }`}
+                                                title={entrySettled ? 'Reopen this transaction' : 'Settle this transaction'}
+                                            >
+                                                {entrySettled ? (
+                                                    <>
+                                                        <RotateCcw size={10} />
+                                                        Reopen
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <CheckCircle2 size={10} />
+                                                        Settle
+                                                    </>
+                                                )}
+                                            </button>
+                                        )}
+                                        {onDeleteHistoryEntry && (
+                                            <button
+                                                onClick={() =>
+                                                    setConfirmDelete({
+                                                        isOpen: true,
+                                                        mode: 'entry',
+                                                        holder,
+                                                        entry,
+                                                    })
+                                                }
+                                                className="p-1.5 rounded-lg text-gray-500 hover:text-neon-red hover:bg-neon-red/10 transition-all"
+                                                aria-label="Delete transaction entry"
+                                                title="Delete this entry"
+                                            >
+                                                <Trash2 size={12} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
+
     return (
         <div className="pt-4 md:pt-8 px-4 md:px-6 pb-32 md:pb-12 max-w-7xl mx-auto min-h-screen">
             <AddDebtHolderModal
@@ -442,7 +570,123 @@ export default function DebtHolders({
                     transition={{ duration: 0.2, ease: 'easeOut' }}
                     className="glass-card border-white/5 overflow-hidden"
                 >
-                    <div className="overflow-x-auto scrollbar-premium">
+                    {/* Mobile Compact Expandable List (no horizontal scroll) */}
+                    <div className="md:hidden divide-y divide-white/5">
+                        {filteredHolders.map((holder) => {
+                            const initial = (holder.name || '?').trim().charAt(0).toUpperCase();
+                            const isSettled = Boolean(holder.settled);
+                            const isExpanded = Boolean(expandedIds[holder.id]);
+                            const history = holder.history || [];
+
+                            return (
+                                <div key={holder.id} className={isExpanded ? 'bg-white/[0.025]' : ''}>
+                                    <div
+                                        onClick={() => toggleExpand(holder.id)}
+                                        className={`p-4 cursor-pointer ${isSettled && !isExpanded ? 'opacity-70' : ''}`}
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <ChevronDown
+                                                    size={15}
+                                                    className={`shrink-0 text-gray-500 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-neon-green' : ''}`}
+                                                />
+                                                <div
+                                                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 border ${isSettled
+                                                        ? 'bg-white/5 border-white/10 text-gray-400'
+                                                        : 'bg-neon-green/10 border-neon-green/20 text-neon-green'
+                                                        }`}
+                                                >
+                                                    {initial}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <p className={`text-sm font-black tracking-tight truncate ${isSettled ? 'line-through text-gray-400' : 'text-white'}`}>
+                                                        {holder.name}
+                                                    </p>
+                                                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                                        <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">
+                                                            {history.length} {history.length === 1 ? 'entry' : 'entries'}
+                                                        </span>
+                                                        <span className="text-gray-700">•</span>
+                                                        <span className="text-[9px] font-bold text-gray-500">
+                                                            {formatShortDate(holder.date || holder.createdAt)}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="text-right shrink-0">
+                                                <p className={`text-base font-black tracking-tight tabular-nums ${isSettled ? 'text-gray-400' : 'text-neon-green'}`}>
+                                                    {symbol}{formatAmount(holder.amount)}
+                                                </p>
+                                                <span
+                                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider mt-0.5 ${isSettled
+                                                        ? 'bg-brand-blue/10 text-brand-blue'
+                                                        : 'bg-brand-yellow/10 text-brand-yellow'
+                                                        }`}
+                                                >
+                                                    {isSettled ? 'Settled' : 'Pending'}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            className="flex items-center gap-2 mt-3"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <button
+                                                onClick={() => handleToggleSettled(holder)}
+                                                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all border ${isSettled
+                                                    ? 'bg-white/5 border-white/5 text-gray-300'
+                                                    : 'bg-neon-green/10 border-neon-green/20 text-neon-green'
+                                                    }`}
+                                            >
+                                                {isSettled ? (
+                                                    <>
+                                                        <RotateCcw size={12} />
+                                                        Reopen
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <CheckCircle2 size={12} />
+                                                        Settle All
+                                                    </>
+                                                )}
+                                            </button>
+                                            <button
+                                                onClick={() => handleOpenEdit(holder)}
+                                                className="p-2 rounded-xl bg-white/5 border border-white/5 text-gray-400"
+                                                aria-label={`Edit ${holder.name}`}
+                                            >
+                                                <Pencil size={14} />
+                                            </button>
+                                            <button
+                                                onClick={() =>
+                                                    setConfirmDelete({
+                                                        isOpen: true,
+                                                        mode: 'holder',
+                                                        holder,
+                                                        entry: null,
+                                                    })
+                                                }
+                                                className="p-2 rounded-xl bg-white/5 border border-white/5 text-gray-400 active:text-neon-red"
+                                                aria-label={`Delete ${holder.name}`}
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {isExpanded && (
+                                        <div className="px-3 pb-4 bg-black/40 pt-3">
+                                            {renderHistoryPanel(holder)}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* Desktop Table View */}
+                    <div className="hidden md:block overflow-x-auto scrollbar-premium">
                         <table className="w-full text-left border-collapse min-w-[720px]">
                             <thead>
                                 <tr className="border-b border-white/5 bg-white/[0.02]">
@@ -609,126 +853,7 @@ export default function DebtHolders({
                                             {isExpanded && (
                                                 <tr className="bg-black/40">
                                                     <td colSpan={5} className="px-5 py-4 md:px-10">
-                                                        <div className="rounded-2xl border border-white/5 bg-white/[0.02] overflow-hidden">
-                                                            <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
-                                                                <div className="flex items-center gap-2">
-                                                                    <History size={13} className="text-neon-green" />
-                                                                    <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">
-                                                                        Transaction History for {holder.name} ({history.length})
-                                                                    </span>
-                                                                </div>
-                                                                <button
-                                                                    onClick={() => handleOpenAdd(holder.name)}
-                                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neon-green/10 border border-neon-green/20 text-neon-green text-[9px] font-black uppercase tracking-widest hover:bg-neon-green/20 transition-all"
-                                                                >
-                                                                    <Plus size={11} />
-                                                                    Add Entry
-                                                                </button>
-                                                            </div>
-
-                                                            <div className="divide-y divide-white/5">
-                                                                {history.map((entry) => {
-                                                                    const isNegative = Number(entry.amount) < 0;
-                                                                    const entrySettled = Boolean(entry.settled);
-
-                                                                    return (
-                                                                        <div
-                                                                            key={entry.id}
-                                                                            className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-white/[0.02] transition-colors"
-                                                                        >
-                                                                            <div className="flex items-center gap-3 min-w-0">
-                                                                                <div className="p-1.5 rounded-lg bg-white/5 text-gray-400 shrink-0">
-                                                                                    <Calendar size={12} />
-                                                                                </div>
-                                                                                <div className="min-w-0">
-                                                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                                                        <span className="text-xs font-bold text-white">
-                                                                                            {formatHistoryDate(entry.date)}
-                                                                                        </span>
-                                                                                        <span
-                                                                                            className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${entrySettled
-                                                                                                ? 'bg-brand-blue/10 text-brand-blue'
-                                                                                                : 'bg-brand-yellow/10 text-brand-yellow'
-                                                                                                }`}
-                                                                                        >
-                                                                                            {entrySettled ? 'Settled' : 'Pending'}
-                                                                                        </span>
-                                                                                        {entry.isAdjustment && (
-                                                                                            <span className="px-1.5 py-0.5 rounded bg-white/5 text-gray-400 text-[8px] font-black uppercase tracking-wider">
-                                                                                                Adjustment
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                    <p className="text-[11px] text-gray-500 truncate mt-0.5">
-                                                                                        {entry.note || 'No note added'}
-                                                                                    </p>
-                                                                                </div>
-                                                                            </div>
-
-                                                                            <div className="flex items-center gap-3 shrink-0">
-                                                                                <span
-                                                                                    className={`text-sm font-black tabular-nums ${entrySettled
-                                                                                        ? 'text-gray-400 line-through'
-                                                                                        : isNegative
-                                                                                            ? 'text-neon-red'
-                                                                                            : 'text-neon-green'
-                                                                                        }`}
-                                                                                >
-                                                                                    {isNegative ? '−' : ''}
-                                                                                    {symbol}
-                                                                                    {formatAmount(Math.abs(entry.amount))}
-                                                                                </span>
-                                                                                {onToggleHistoryEntrySettled && (
-                                                                                    <button
-                                                                                        onClick={() =>
-                                                                                            onToggleHistoryEntrySettled(
-                                                                                                holder.id,
-                                                                                                entry.id,
-                                                                                                holder.duplicateIds || []
-                                                                                            )
-                                                                                        }
-                                                                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest transition-all border ${entrySettled
-                                                                                            ? 'bg-white/5 border-white/5 text-gray-300 hover:bg-white/10'
-                                                                                            : 'bg-neon-green/10 border-neon-green/20 text-neon-green hover:bg-neon-green/20'
-                                                                                            }`}
-                                                                                        title={entrySettled ? 'Reopen this transaction' : 'Settle this transaction'}
-                                                                                    >
-                                                                                        {entrySettled ? (
-                                                                                            <>
-                                                                                                <RotateCcw size={10} />
-                                                                                                Reopen
-                                                                                            </>
-                                                                                        ) : (
-                                                                                            <>
-                                                                                                <CheckCircle2 size={10} />
-                                                                                                Settle
-                                                                                            </>
-                                                                                        )}
-                                                                                    </button>
-                                                                                )}
-                                                                                {onDeleteHistoryEntry && (
-                                                                                    <button
-                                                                                        onClick={() =>
-                                                                                            setConfirmDelete({
-                                                                                                isOpen: true,
-                                                                                                mode: 'entry',
-                                                                                                holder,
-                                                                                                entry,
-                                                                                            })
-                                                                                        }
-                                                                                        className="p-1.5 rounded-lg text-gray-500 hover:text-neon-red hover:bg-neon-red/10 transition-all"
-                                                                                        aria-label="Delete transaction entry"
-                                                                                        title="Delete this entry"
-                                                                                    >
-                                                                                        <Trash2 size={12} />
-                                                                                    </button>
-                                                                                )}
-                                                                            </div>
-                                                                        </div>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        </div>
+                                                        {renderHistoryPanel(holder)}
                                                     </td>
                                                 </tr>
                                             )}
@@ -740,9 +865,9 @@ export default function DebtHolders({
                     </div>
 
                     {/* Footer Total Row */}
-                    <div className="px-5 py-3.5 border-t border-white/5 bg-white/[0.02] flex items-center justify-between text-[10px] font-black uppercase tracking-widest">
+                    <div className="px-4 sm:px-5 py-3.5 border-t border-white/5 bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[10px] font-black uppercase tracking-widest">
                         <span className="text-gray-500">
-                            Showing {filteredHolders.length} {filteredHolders.length === 1 ? 'holder' : 'holders'} · Click any row to view dates & history
+                            Showing {filteredHolders.length} {filteredHolders.length === 1 ? 'holder' : 'holders'} · Tap any row for history
                         </span>
                         <span className="text-gray-300">
                             Total:{' '}

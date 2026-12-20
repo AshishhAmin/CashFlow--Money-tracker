@@ -125,7 +125,7 @@ export default function AddDebtHolderModal({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 30 }}
                         transition={{ duration: 0.18, ease: 'easeOut' }}
-                        className="relative glass-card w-full sm:max-w-md p-5 sm:p-6 border-t border-white/10 sm:border sm:border-white/10 shadow-[0_-20px_60px_rgba(0,0,0,0.6)] sm:shadow-[0_50px_100px_rgba(0,0,0,0.5)] z-20 rounded-t-3xl sm:rounded-3xl"
+                        className="relative glass-card w-full sm:max-w-md max-h-[90dvh] overflow-y-auto scrollbar-premium p-5 sm:p-6 border-t border-white/10 sm:border sm:border-white/10 shadow-[0_-20px_60px_rgba(0,0,0,0.6)] sm:shadow-[0_50px_100px_rgba(0,0,0,0.5)] z-20 rounded-t-3xl sm:rounded-3xl"
                     >
                         {/* Mobile drag indicator */}
                         <div className="w-8 h-1 bg-white/20 rounded-full mx-auto mb-3 sm:hidden" />
