@@ -1,49 +1,37 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import {
-    BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
-    LineChart, Line, AreaChart, Area, CartesianGrid, PieChart, Pie
+    BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell,
+    AreaChart, Area, PieChart, Pie
 } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Calendar, ChevronDown, TrendingUp, TrendingDown, DollarSign, BarChart3, PieChart as PieIcon, Activity, ArrowUpRight, ArrowDownRight, Target, Zap } from 'lucide-react';
+import { Calendar, TrendingUp, TrendingDown, BarChart3, Activity, Target, Zap } from 'lucide-react';
 import { CATEGORY_COLORS } from '../utils/constants';
-import CardFilterDropdown from './CardFilterDropdown';
 import { containerVariants, itemVariants } from '../utils/motionConfig';
 
-export default function Analytics({ transactions, currency, cards }) {
+export default function Analytics({ transactions = [], currency }) {
     const [view, setView] = useState('charts'); // 'charts' | 'reports'
     const [timeRange, setTimeRange] = useState('Month');
-    const [isVisible, setIsVisible] = useState(false);
-    const [selectedCardId, setSelectedCardId] = useState(null); // null = All Cards
 
-    // Filter transactions by selected card
-    const filteredTransactions = useMemo(() => {
-        if (!selectedCardId) return transactions || [];
-        return (transactions || []).filter(tx => tx.cardId === selectedCardId);
-    }, [transactions, selectedCardId]);
-
-    // Prioritize interaction: Wait for entrance animation before rendering charts
-    useEffect(() => {
-        const timer = setTimeout(() => setIsVisible(true), 600);
-        return () => clearTimeout(timer);
-    }, []);
+    const filteredTransactions = transactions || [];
 
     const parseAmount = (amtStr) => {
         if (!amtStr) return 0;
-        return Math.abs(parseFloat(amtStr.replace(/[^\d.-]/g, '')));
+        const val = parseFloat(String(amtStr).replace(/[^\d.-]/g, ''));
+        return isNaN(val) ? 0 : Math.abs(val);
     };
 
     const monthlySummary = useMemo(() => {
         const today = new Date();
-        const startOfCurrentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-        const endOfCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+        const startOfCurrentMonth = new Date(today.getFullYear(), today.getMonth(), 1, 0, 0, 0, 0);
+        const endOfCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
         const daysInCurrentMonth = endOfCurrentMonth.getDate();
         const currentDayOfMonth = today.getDate();
         const remainingDaysInMonth = Math.max(daysInCurrentMonth - currentDayOfMonth + 1, 1);
 
         const currentMonthTransactions = filteredTransactions.filter(t => {
-            if (!t.date) return false;
+            if (!t?.date) return false;
             const txDate = new Date(t.date);
-            return txDate >= startOfCurrentMonth && txDate <= endOfCurrentMonth;
+            return !isNaN(txDate.getTime()) && txDate >= startOfCurrentMonth && txDate <= endOfCurrentMonth;
         });
 
         const cmSpent = currentMonthTransactions
@@ -54,24 +42,21 @@ export default function Analytics({ transactions, currency, cards }) {
             .filter(t => t?.amount?.startsWith('+'))
             .reduce((acc, tx) => acc + parseAmount(tx.amount), 0);
 
-        const unfrozenCards = (cards || []).filter(c => !c.frozen && !c.status?.includes('frozen'));
-        let budgetLimit;
-        if (selectedCardId) {
-            const sc = (cards || []).find(c => c.id === selectedCardId);
-            budgetLimit = parseFloat(sc?.limit) || (cmIncome > 0 ? cmIncome * 0.8 : 50000);
-        } else {
-            const totalCardLimit = unfrozenCards.reduce((sum, card) => sum + (parseFloat(card.limit) || 0), 0);
-            budgetLimit = totalCardLimit > 0 ? totalCardLimit : (cmIncome > 0 ? cmIncome * 0.8 : 50000);
-        }
+        const hasIncome = cmIncome > 0;
+        const safeDailySpend = hasIncome
+            ? Math.max((cmIncome - cmSpent) / remainingDaysInMonth, 0)
+            : cmSpent / Math.max(currentDayOfMonth, 1);
 
         return {
-            allowance: Math.max((budgetLimit - cmSpent) / remainingDaysInMonth, 0),
-            projection: (cmSpent / currentDayOfMonth) * daysInCurrentMonth,
+            allowance: safeDailySpend,
+            hasIncome,
+            projection: (cmSpent / Math.max(currentDayOfMonth, 1)) * daysInCurrentMonth,
+            daysElapsed: Math.max(currentDayOfMonth, 1),
             daysRemaining: remainingDaysInMonth,
             cmIncome,
             cmSpent
         };
-    }, [filteredTransactions, cards, selectedCardId]);
+    }, [filteredTransactions]);
 
     const periodData = useMemo(() => {
         const today = new Date();
@@ -131,10 +116,16 @@ export default function Analytics({ transactions, currency, cards }) {
             filteredTransactions.forEach(tx => {
                 if (!tx?.date || !tx?.amount?.startsWith('-')) return;
                 const d = new Date(tx.date);
-                const mName = monthNames[d.getMonth()];
-                monthMap[mName] = (monthMap[mName] || 0) + parseAmount(tx.amount);
+                if (isNaN(d.getTime())) return;
+                const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                const shortYear = String(d.getFullYear()).slice(-2);
+                const labelText = `${monthNames[d.getMonth()]} '${shortYear}`;
+                if (!monthMap[key]) monthMap[key] = { label: labelText, amount: 0 };
+                monthMap[key].amount += parseAmount(tx.amount);
             });
-            chartData = monthNames.map(m => ({ label: m, amount: monthMap[m] || 0 }));
+            chartData = Object.keys(monthMap)
+                .sort((a, b) => a.localeCompare(b))
+                .map(key => monthMap[key]);
         } else {
             const dailyMap = {};
             const daysInMonth = periodEnd.getDate();
@@ -163,15 +154,18 @@ export default function Analytics({ transactions, currency, cards }) {
 
         const trendMap = {};
         periodTransactions.forEach(tx => {
-            const date = new Date(tx?.date || today);
-            const sortKey = date.getTime();
-            if (!trendMap[sortKey]) trendMap[sortKey] = { date: `${date.getMonth() + 1}/${date.getDate()}`, amount: 0, income: 0 };
+            if (!tx?.date) return;
+            const date = new Date(tx.date);
+            if (isNaN(date.getTime())) return;
+            const sortKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            const dateLabel = date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+            if (!trendMap[sortKey]) trendMap[sortKey] = { date: dateLabel, amount: 0, income: 0 };
             if (tx?.amount?.startsWith('+')) trendMap[sortKey].income += parseAmount(tx.amount);
-            else trendMap[sortKey].amount += parseAmount(tx.amount);
+            else if (tx?.amount?.startsWith('-')) trendMap[sortKey].amount += parseAmount(tx.amount);
         });
 
         let runningInc = 0, runningExp = 0;
-        const trendData = Object.keys(trendMap).sort().map(key => {
+        const trendData = Object.keys(trendMap).sort((a, b) => a.localeCompare(b)).map(key => {
             const d = trendMap[key];
             runningInc += d.income;
             runningExp += d.amount;
@@ -193,15 +187,16 @@ export default function Analytics({ transactions, currency, cards }) {
         const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const reportsMap = {};
         filteredTransactions.forEach(tx => {
-            if (!tx.date) return;
+            if (!tx?.date || !tx?.amount) return;
             const d = new Date(tx.date);
+            if (isNaN(d.getTime())) return;
             const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
             if (!reportsMap[key]) {
                 reportsMap[key] = { month: monthNames[d.getMonth()], year: d.getFullYear(), income: 0, expense: 0, categories: {} };
             }
             const amt = parseAmount(tx.amount);
             if (tx.amount.startsWith('+')) reportsMap[key].income += amt;
-            else {
+            else if (tx.amount.startsWith('-')) {
                 reportsMap[key].expense += amt;
                 const cat = tx.category || 'Other';
                 reportsMap[key].categories[cat] = (reportsMap[key].categories[cat] || 0) + amt;
@@ -216,7 +211,7 @@ export default function Analytics({ transactions, currency, cards }) {
 
     // Cleanup legacy destructuring
     const { chartData, totalSpent, totalIncome, savingsRate, catData, trendData, periodLabel } = periodData;
-    const { allowance, projection: projectedSpend, daysRemaining } = monthlySummary;
+    const { allowance, hasIncome, projection: projectedSpend, daysElapsed, daysRemaining } = monthlySummary;
     const highestSpent = chartData.length > 0 ? Math.max(...chartData.map(d => d.amount)) : 0;
     const topCategories = catData.slice(0, 5);
     const donutData = catData;
@@ -239,13 +234,6 @@ export default function Analytics({ transactions, currency, cards }) {
                 </motion.div>
 
                 <div className="w-full md:w-auto flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar md:justify-end">
-                    {/* Card Filter Dropdown */}
-                    <CardFilterDropdown
-                        cards={cards}
-                        selectedCardId={selectedCardId}
-                        onSelect={setSelectedCardId}
-                    />
-
                     {/* View Toggle */}
                     <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
                         {['charts', 'reports'].map((v) => (
@@ -292,7 +280,7 @@ export default function Analytics({ transactions, currency, cards }) {
                             <div className="relative z-10">
                                 <div className="flex justify-between items-start mb-6">
                                     <div>
-                                        <p className="text-gray-400 text-[10px] md:text-xs font-black uppercase tracking-widest leading-tight mb-2">Growth Rate</p>
+                                        <p className="text-gray-400 text-[10px] md:text-xs font-black uppercase tracking-widest leading-tight mb-2">Cash Flow Efficiency</p>
                                         <h2 className="text-white text-xl md:text-2xl font-black uppercase tracking-tight">Savings Rate</h2>
                                     </div>
                                     <div className="p-3 bg-neon-green/10 rounded-2xl text-neon-green shadow-neon/20">
@@ -301,19 +289,29 @@ export default function Analytics({ transactions, currency, cards }) {
                                 </div>
                                 <div className="flex items-baseline gap-2">
                                     <h2 className="text-5xl md:text-8xl font-black text-white tracking-tighter">{Math.round(savingsRate)}%</h2>
-                                    <TrendingUp size={24} className="text-neon-green mb-2" />
+                                    {totalIncome > 0 && (
+                                        savingsRate >= 0
+                                            ? <TrendingUp size={24} className="text-neon-green mb-2" />
+                                            : <TrendingDown size={24} className="text-neon-red mb-2" />
+                                    )}
                                 </div>
                             </div>
 
                             <div className="relative z-10 w-full">
                                 <div className="flex justify-between text-[10px] font-black uppercase tracking-widest mb-3">
                                     <span className="text-gray-500">Savings Score</span>
-                                    <span className="text-neon-green">{savingsRate}% optimized</span>
+                                    <span className={totalIncome === 0 ? 'text-gray-500' : savingsRate >= 0 ? 'text-neon-green' : 'text-neon-red'}>
+                                        {totalIncome === 0
+                                            ? 'No cash in recorded'
+                                            : totalIncome - totalSpent >= 0
+                                                ? `Saved ${currency.symbol}${(totalIncome - totalSpent).toLocaleString()}`
+                                                : `Deficit of ${currency.symbol}${Math.abs(totalIncome - totalSpent).toLocaleString()}`}
+                                    </span>
                                 </div>
                                 <div className="h-3 w-full bg-white/5 rounded-full overflow-hidden border border-white/5 p-[2px]">
                                     <motion.div
                                         initial={{ width: 0 }}
-                                        animate={{ width: `${savingsRate}%` }}
+                                        animate={{ width: `${Math.max(0, Math.min(savingsRate, 100))}%` }}
                                         transition={{ duration: 1.5, ease: "circOut" }}
                                         className="h-full bg-gradient-to-r from-neon-green/50 to-neon-green rounded-full shadow-neon"
                                     />
@@ -328,9 +326,9 @@ export default function Analytics({ transactions, currency, cards }) {
                                 <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">{periodLabel} Balance</p>
                                 <div className="flex items-end justify-between">
                                     <h3 className="text-3xl font-black text-white tracking-tighter">{currency.symbol}{(totalIncome - totalSpent).toLocaleString()}</h3>
-                                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-neon-green/10 text-neon-green text-[8px] font-black uppercase border border-neon-green/20">
-                                        <div className="w-1.5 h-1.5 rounded-full bg-neon-green animate-pulse" />
-                                        Stable
+                                    <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[8px] font-black uppercase border ${totalIncome - totalSpent >= 0 ? 'bg-neon-green/10 text-neon-green border-neon-green/20' : 'bg-neon-red/10 text-neon-red border-neon-red/20'}`}>
+                                        <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${totalIncome - totalSpent >= 0 ? 'bg-neon-green' : 'bg-neon-red'}`} />
+                                        {totalIncome - totalSpent >= 0 ? 'Surplus' : 'Deficit'}
                                     </div>
                                 </div>
                             </motion.div>
@@ -361,8 +359,12 @@ export default function Analytics({ transactions, currency, cards }) {
                         <motion.div variants={item} className="md:col-span-2 lg:col-span-6 glass-card p-6 md:p-8 border-brand-blue/20 bg-brand-blue/5 flex flex-col justify-between min-h-[180px]">
                             <div className="flex justify-between items-start mb-4">
                                 <div>
-                                    <p className="text-gray-400 text-[10px] font-black uppercase tracking-widest">Safe Daily Spend</p>
-                                    <p className="text-brand-blue text-[8px] font-black uppercase tracking-widest opacity-60">Daily Limit</p>
+                                    <p className="text-gray-400 text-[10px] font-black uppercase tracking-widest">
+                                        {hasIncome ? 'Safe Daily Spend' : 'Avg Daily Spend'}
+                                    </p>
+                                    <p className="text-brand-blue text-[8px] font-black uppercase tracking-widest opacity-60">
+                                        {hasIncome ? 'Based on Cash In' : 'Cash Out Velocity'}
+                                    </p>
                                 </div>
                                 <div className="p-3 bg-brand-blue/20 rounded-2xl text-brand-blue shadow-lg shadow-brand-blue/10">
                                     <Zap size={20} />
@@ -371,7 +373,9 @@ export default function Analytics({ transactions, currency, cards }) {
                             <div>
                                 <h2 className="text-4xl md:text-5xl font-black text-white tracking-tighter mb-2">{currency.symbol}{Math.round(allowance).toLocaleString()}</h2>
                                 <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest">
-                                    {timeRange === 'Overall' ? 'Averaged over all records' : `${daysRemaining} days remaining in cycle`}
+                                    {hasIncome
+                                        ? `${daysRemaining} days remaining in month`
+                                        : `Averaged over ${daysElapsed} day${daysElapsed === 1 ? '' : 's'} this month`}
                                 </p>
                             </div>
                         </motion.div>
@@ -380,8 +384,8 @@ export default function Analytics({ transactions, currency, cards }) {
                             <div className="hidden md:block absolute -top-10 -right-10 w-40 h-40 bg-neon-red/10 blur-[80px] rounded-full group-hover:bg-neon-red/20 transition-all duration-700" />
                             <div className="flex justify-between items-start mb-4 relative z-10">
                                 <div>
-                                    <span className="text-gray-500 text-[10px] font-black uppercase tracking-widest">{periodLabel} Planned Spend</span>
-                                    <p className="text-neon-red text-[8px] font-black uppercase tracking-widest mt-1">Forecast Variance</p>
+                                    <span className="text-gray-500 text-[10px] font-black uppercase tracking-widest">Projected Monthly Spend</span>
+                                    <p className="text-neon-red text-[8px] font-black uppercase tracking-widest mt-1">Current Pace</p>
                                 </div>
                                 <div className="p-3 bg-neon-red/10 text-neon-red rounded-2xl shadow-lg shadow-neon-red/10">
                                     <Activity size={20} />
@@ -390,9 +394,9 @@ export default function Analytics({ transactions, currency, cards }) {
                             <div className="relative z-10">
                                 <div className="flex items-baseline gap-2 mb-2">
                                     <h3 className="text-4xl md:text-5xl font-black text-white tracking-tighter">{currency.symbol}{Math.round(projectedSpend).toLocaleString()}</h3>
-                                    <span className="text-neon-red text-[10px] font-black uppercase tracking-widest">Expected</span>
+                                    <span className="text-neon-red text-[10px] font-black uppercase tracking-widest">Est.</span>
                                 </div>
-                                <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest">Estimated total spend by period end</p>
+                                <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest">Based on this month&apos;s daily spend rate</p>
                             </div>
                         </motion.div>
 
@@ -401,11 +405,11 @@ export default function Analytics({ transactions, currency, cards }) {
                             <div className="flex justify-between items-center mb-8">
                                 <div>
                                     <h3 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Expenses by Date</h3>
-                                    <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mt-1">Daily spending breakdown</p>
+                                    <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mt-1">{periodLabel} spending breakdown</p>
                                 </div>
                             </div>
                             <div className="h-48 md:h-80 w-full flex items-center justify-center">
-                                {isVisible ? (
+                                {totalSpent > 0 ? (
                                     <ResponsiveContainer width="100%" height="100%">
                                         <BarChart data={chartData}>
                                             <defs>
@@ -416,6 +420,7 @@ export default function Analytics({ transactions, currency, cards }) {
                                             </defs>
                                             <Tooltip
                                                 cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                                                formatter={(value) => [`${currency.symbol}${Number(value).toLocaleString()}`, 'Spent']}
                                                 contentStyle={{
                                                     backgroundColor: '#0A0A0A',
                                                     border: '1px solid rgba(255,255,255,0.1)',
@@ -435,14 +440,14 @@ export default function Analytics({ transactions, currency, cards }) {
                                                 {chartData.map((entry, index) => (
                                                     <Cell
                                                         key={`cell-${index}`}
-                                                        fill={entry.amount === highestSpent ? '#FF4D4D' : 'url(#barGradient)'}
+                                                        fill={highestSpent > 0 && entry.amount === highestSpent ? '#FF4D4D' : 'url(#barGradient)'}
                                                     />
                                                 ))}
                                             </Bar>
                                         </BarChart>
                                     </ResponsiveContainer>
                                 ) : (
-                                    <div className="w-12 h-12 rounded-full border-2 border-neon-green/20 border-t-neon-green animate-spin" />
+                                    <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest text-center">No expenses for this period</p>
                                 )}
                             </div>
                         </motion.div>
@@ -450,9 +455,9 @@ export default function Analytics({ transactions, currency, cards }) {
                         {/* Net Worth Trend Area Chart */}
                         <motion.div variants={item} className="lg:col-span-4 glass-card p-4 md:p-8">
                             <h3 className="text-lg md:text-xl font-black text-white uppercase tracking-tight mb-2">Balance Trend</h3>
-                            <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-8">Total growth over time</p>
+                            <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-8">{periodLabel} net flow</p>
                             <div className="h-48 md:h-80 w-full flex items-center justify-center">
-                                {isVisible ? (
+                                {trendData.length > 0 ? (
                                     <ResponsiveContainer width="100%" height="100%">
                                         <AreaChart data={trendData}>
                                             <defs>
@@ -461,7 +466,9 @@ export default function Analytics({ transactions, currency, cards }) {
                                                     <stop offset="95%" stopColor="#ADFF2F" stopOpacity={0} />
                                                 </linearGradient>
                                             </defs>
+                                            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 10, fontWeight: 900 }} dy={10} />
                                             <Tooltip
+                                                formatter={(value) => [`${currency.symbol}${Number(value).toLocaleString()}`, 'Net Balance']}
                                                 contentStyle={{
                                                     backgroundColor: '#0A0A0A',
                                                     border: '1px solid rgba(255,255,255,0.1)',
@@ -480,7 +487,7 @@ export default function Analytics({ transactions, currency, cards }) {
                                         </AreaChart>
                                     </ResponsiveContainer>
                                 ) : (
-                                    <div className="w-12 h-12 rounded-full border-2 border-neon-green/20 border-t-neon-green animate-spin" />
+                                    <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest text-center">No transactions for this period</p>
                                 )}
                             </div>
                         </motion.div>
@@ -488,9 +495,9 @@ export default function Analytics({ transactions, currency, cards }) {
                         {/* Category Breakdown */}
                         <motion.div variants={item} className="lg:col-span-5 glass-card p-4 md:p-8">
                             <h3 className="text-lg md:text-xl font-black text-white uppercase tracking-tight mb-2">Top Categories</h3>
-                            <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-8">Monthly distribution</p>
+                            <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-8">{periodLabel} distribution</p>
                             <div className="space-y-6">
-                                {topCategories.map((cat, i) => (
+                                {topCategories.length > 0 ? topCategories.map((cat, i) => (
                                     <div key={i} className="group cursor-pointer">
                                         <div className="flex justify-between items-end mb-2">
                                             <span className="text-white text-[10px] md:text-xs font-black uppercase tracking-widest">{cat.name}</span>
@@ -499,63 +506,81 @@ export default function Analytics({ transactions, currency, cards }) {
                                         <div className="h-1.5 md:h-2 w-full bg-white/5 rounded-full overflow-hidden">
                                             <motion.div
                                                 initial={{ width: 0 }}
-                                                animate={{ width: `${(cat.value / totalSpent) * 100}%` }}
+                                                animate={{ width: `${totalSpent > 0 ? (cat.value / totalSpent) * 100 : 0}%` }}
                                                 className="h-full rounded-full shadow-neon"
                                                 style={{ backgroundColor: cat.color }}
                                             />
                                         </div>
                                     </div>
-                                ))}
+                                )) : (
+                                    <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest py-8 text-center">No expense data for this period</p>
+                                )}
                             </div>
                         </motion.div>
 
                         {/* Flux Distribution (Pie Chart) */}
                         <motion.div variants={item} className="lg:col-span-7 glass-card p-4 md:p-8 flex flex-col md:flex-row items-center gap-8">
-                            <div className="flex-1">
+                            <div className="flex-1 w-full">
                                 <h3 className="text-lg md:text-xl font-black text-white uppercase tracking-tight mb-2">Spending Split</h3>
-                                <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-6">Visual breakdown</p>
-                                <div className="grid grid-cols-2 gap-4">
-                                    {topCategories.map((cat, i) => (
-                                        <div key={i} className="flex items-center gap-2">
-                                            <div className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full" style={{ backgroundColor: cat.color }} />
-                                            <span className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest truncate">{cat.name}</span>
-                                        </div>
-                                    ))}
-                                </div>
+                                <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-6">{periodLabel} share by category</p>
+                                {topCategories.length > 0 ? (
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {topCategories.map((cat, i) => (
+                                            <div key={i} className="flex items-center justify-between gap-2 bg-white/5 px-3 py-2 rounded-xl border border-white/5">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                                                    <span className="text-gray-400 text-[9px] font-black uppercase tracking-widest truncate">{cat.name}</span>
+                                                </div>
+                                                <span className="text-white text-[10px] font-black tabular-nums shrink-0">
+                                                    {totalSpent > 0 ? Math.round((cat.value / totalSpent) * 100) : 0}%
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest">No expenses yet</p>
+                                )}
                             </div>
-                            <div className="w-40 h-40 md:w-48 md:h-48">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <PieChart>
-                                        <Pie
-                                            data={donutData}
-                                            innerRadius={45}
-                                            outerRadius={75}
-                                            paddingAngle={8}
-                                            dataKey="value"
-                                            stroke="none"
-                                            cornerRadius={12}
-                                        >
-                                            {donutData.map((entry, index) => (
-                                                <Cell key={`cell-${index}`} fill={entry.color} />
-                                            ))}
-                                        </Pie>
-                                        <Tooltip
-                                            contentStyle={{
-                                                backgroundColor: '#0A0A0A',
-                                                border: '1px solid rgba(255,255,255,0.1)',
-                                                borderRadius: '12px',
-                                                color: '#fff',
-                                                fontSize: '10px',
-                                                fontWeight: '900',
-                                                boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-                                                backdropFilter: window.innerWidth > 768 ? 'blur(10px)' : 'none'
-                                            }}
-                                            itemStyle={{ color: '#fff', padding: '0px' }}
-                                            labelStyle={{ color: 'rgba(255,255,255,0.5)', marginBottom: '4px' }}
-                                            wrapperStyle={{ zIndex: 100 }}
-                                        />
-                                    </PieChart>
-                                </ResponsiveContainer>
+                            <div className="w-40 h-40 md:w-48 md:h-48 shrink-0 flex items-center justify-center">
+                                {donutData.length > 0 ? (
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={donutData}
+                                                innerRadius={45}
+                                                outerRadius={75}
+                                                paddingAngle={8}
+                                                dataKey="value"
+                                                stroke="none"
+                                                cornerRadius={12}
+                                            >
+                                                {donutData.map((entry, index) => (
+                                                    <Cell key={`cell-${index}`} fill={entry.color} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip
+                                                formatter={(value) => [`${currency.symbol}${Number(value).toLocaleString()}`, 'Spent']}
+                                                contentStyle={{
+                                                    backgroundColor: '#0A0A0A',
+                                                    border: '1px solid rgba(255,255,255,0.1)',
+                                                    borderRadius: '12px',
+                                                    color: '#fff',
+                                                    fontSize: '10px',
+                                                    fontWeight: '900',
+                                                    boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+                                                    backdropFilter: window.innerWidth > 768 ? 'blur(10px)' : 'none'
+                                                }}
+                                                itemStyle={{ color: '#fff', padding: '0px' }}
+                                                labelStyle={{ color: 'rgba(255,255,255,0.5)', marginBottom: '4px' }}
+                                                wrapperStyle={{ zIndex: 100 }}
+                                            />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                ) : (
+                                    <div className="w-36 h-36 rounded-full border-4 border-dashed border-white/10 flex items-center justify-center">
+                                        <span className="text-gray-600 text-[9px] font-black uppercase tracking-widest">No data</span>
+                                    </div>
+                                )}
                             </div>
                         </motion.div>
                     </motion.div>
@@ -611,9 +636,11 @@ export default function Analytics({ transactions, currency, cards }) {
                                             <p className="text-gray-600 text-[6px] md:text-[8px] font-black uppercase tracking-widest">Top Category</p>
                                             <p className="text-white text-[10px] md:text-xs font-black uppercase tracking-widest mt-1">{report.topCategory}</p>
                                         </div>
-                                        <div className="p-2 md:p-3 bg-white/5 rounded-xl md:rounded-2xl group-hover:bg-neon-green group-hover:text-black transition-all">
-                                            <ArrowUpRight size={16} md:size={20} />
-                                        </div>
+                                        <span className={`px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest ${report.income === 0 ? 'bg-white/5 text-gray-500' : report.net >= 0 ? 'bg-neon-green/10 text-neon-green' : 'bg-neon-red/10 text-neon-red'}`}>
+                                            {report.income === 0
+                                                ? '—'
+                                                : `${Math.round((report.net / report.income) * 100)}% saved`}
+                                        </span>
                                     </div>
                                 </motion.div>
                             ))}

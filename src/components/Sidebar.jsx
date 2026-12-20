@@ -2,13 +2,14 @@ import { useMemo } from 'react';
 import { Home, BarChart2, CreditCard, HandCoins, User, Wallet, Crown } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
+import { FEATURES } from '../utils/featureFlags';
 
 export default function Sidebar({ onOpenPremium, isPremium }) {
     const location = useLocation();
     const navItems = useMemo(() => [
         { id: 'home', icon: Home, label: 'Dashboard', path: '/dashboard' },
         { id: 'stats', icon: BarChart2, label: 'Analytics', path: '/analytics' },
-        { id: 'cards', icon: CreditCard, label: 'My Cards', path: '/cards' },
+        ...(FEATURES.CARDS ? [{ id: 'cards', icon: CreditCard, label: 'My Cards', path: '/cards' }] : []),
         { id: 'debts', icon: HandCoins, label: 'Debt Holder', path: '/debt-holders' },
         { id: 'profile', icon: User, label: 'Profile', path: '/profile' },
     ], []);
@@ -58,7 +59,7 @@ export default function Sidebar({ onOpenPremium, isPremium }) {
                 })}
             </nav>
 
-            {!isPremium && (
+            {FEATURES.PREMIUM_GATES && !isPremium && (
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}

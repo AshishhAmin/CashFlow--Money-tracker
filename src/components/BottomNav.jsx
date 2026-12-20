@@ -1,13 +1,14 @@
 import { Home, BarChart2, CreditCard, HandCoins, User } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
+import { FEATURES } from '../utils/featureFlags';
 
 export default function BottomNav() {
     const location = useLocation();
     const navItems = [
         { id: 'home', icon: Home, label: 'Home', path: '/dashboard' },
         { id: 'stats', icon: BarChart2, label: 'Stats', path: '/analytics' },
-        { id: 'cards', icon: CreditCard, label: 'Cards', path: '/cards' },
+        ...(FEATURES.CARDS ? [{ id: 'cards', icon: CreditCard, label: 'Cards', path: '/cards' }] : []),
         { id: 'debts', icon: HandCoins, label: 'Debts', path: '/debt-holders' },
         { id: 'profile', icon: User, label: 'Profile', path: '/profile' },
     ];

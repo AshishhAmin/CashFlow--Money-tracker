@@ -23,29 +23,33 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
 
     async function signup(email, password, name) {
-        const result = await createUserWithEmailAndPassword(auth, email, password);
-        // Create user document in Firestore
+        const cleanEmail = email.trim();
+        const cleanName = name.trim();
+        const result = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        await updateProfile(result.user, { displayName: cleanName });
+
+        // Create user document in Firestore with merge so it never clobbers early updates
         await setDoc(doc(db, "users", result.user.uid), {
             profile: {
-                name: name,
-                email: email,
-                bio: 'Financial Enthusiast',
+                name: cleanName,
+                email: cleanEmail,
+                photoURL: '',
+                bio: '',
                 phone: ''
             },
             preferences: {
                 currency: { code: 'INR', symbol: '₹' },
-                theme: { id: 'green', name: 'Neon Green', rgb: '46 204 113' },
+                theme: { id: 'green', name: 'Neon Green', color: '#2ECC71', rgb: '46 204 113' },
                 notifications: { push: true, transactions: true }
             },
             security: { appLock: false }
-        });
+        }, { merge: true });
 
-        await updateProfile(result.user, { displayName: name });
         return result;
     }
 
     function login(email, password) {
-        return signInWithEmailAndPassword(auth, email, password);
+        return signInWithEmailAndPassword(auth, email.trim(), password);
     }
 
     async function googleSignIn() {

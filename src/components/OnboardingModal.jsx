@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, CreditCard, ShieldCheck, Zap, ArrowRight, X, CheckCircle2 } from 'lucide-react';
+import { Sparkles, CreditCard, Wallet, ShieldCheck, Zap, ArrowRight, X, CheckCircle2 } from 'lucide-react';
 import { modalVariants, FAST } from '../utils/motionConfig';
+import { FEATURES } from '../utils/featureFlags';
 
 export default function OnboardingModal({ isOpen, onClose }) {
     const [step, setStep] = useState(1);
@@ -15,17 +16,25 @@ export default function OnboardingModal({ isOpen, onClose }) {
             icon: <Sparkles size={40} className="text-neon-green" />,
             color: "bg-neon-green/10"
         },
-        {
-            id: 2,
-            title: "Create a Card",
-            description: "Start by adding a custom card. You can choose themes, set names, and manage multiple virtual accounts.",
-            icon: <CreditCard size={40} className="text-brand-blue" />,
-            color: "bg-brand-blue/10"
-        },
+        FEATURES.CARDS
+            ? {
+                id: 2,
+                title: "Create a Card",
+                description: "Start by adding a custom card. You can choose themes, set names, and manage multiple virtual accounts.",
+                icon: <CreditCard size={40} className="text-brand-blue" />,
+                color: "bg-brand-blue/10"
+            }
+            : {
+                id: 2,
+                title: "Track Cash In & Out",
+                description: "Record your income and expenses in seconds — or scan a receipt for free to log purchases automatically.",
+                icon: <Wallet size={40} className="text-brand-blue" />,
+                color: "bg-brand-blue/10"
+            },
         {
             id: 3,
             title: "Set Spending Limits",
-            description: "Stay disciplined by setting monthly limits. We'll track your daily velocity to keep you on budget.",
+            description: "Stay disciplined by tracking your monthly cash flow and comparing income against expenses.",
             icon: <ShieldCheck size={40} className="text-neon-red" />,
             color: "bg-neon-red/10"
         },

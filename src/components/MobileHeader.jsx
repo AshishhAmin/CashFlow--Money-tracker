@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationsModal from './NotificationsModal';
+import { FEATURES } from '../utils/featureFlags';
 
 export default function MobileHeader({
     user,
@@ -70,7 +71,7 @@ export default function MobileHeader({
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => navigate('/profile')}
-                    className={`w-9 h-9 md:w-10 md:h-10 p-[1.5px] rounded-xl overflow-hidden cursor-pointer shadow-xl transition-all ${user?.isPremium ? 'bg-gradient-to-br from-brand-yellow to-orange-500' : 'bg-gradient-to-br from-neon-green to-emerald-500'}`}
+                    className={`w-9 h-9 md:w-10 md:h-10 p-[1.5px] rounded-xl overflow-hidden cursor-pointer shadow-xl transition-all ${FEATURES.PREMIUM_GATES && user?.isPremium ? 'bg-gradient-to-br from-brand-yellow to-orange-500' : 'bg-gradient-to-br from-neon-green to-emerald-500'}`}
                 >
                     <div className="w-full h-full bg-surface-dark rounded-[10px] flex items-center justify-center overflow-hidden">
                         {user?.photoURL ? (

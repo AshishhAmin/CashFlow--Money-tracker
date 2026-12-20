@@ -4,7 +4,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import { db } from './firebase';
-import { doc, getDoc, onSnapshot, updateDoc, collection, addDoc, deleteDoc, query, orderBy, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, collection, addDoc, deleteDoc, query, orderBy, writeBatch } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Music, Zap, Utensils, Briefcase, ShoppingBag, Car, Gift, TrendingUp, HelpCircle, Home, Users, Repeat, RefreshCw, Loader2 } from 'lucide-react';
 import SplashScreen from './components/SplashScreen';
@@ -16,6 +16,7 @@ import {
   sortHistoryNewest,
   computeBalanceFromHistory,
 } from './utils/debtUtils';
+import { FEATURES } from './utils/featureFlags';
 
 // Lazy load components for performance
 const Dashboard = lazy(() => import('./components/Dashboard'));
@@ -126,9 +127,10 @@ function AuthenticatedApp() {
   }, [theme]);
 
   const handleUpdateProfile = async (updatedData) => {
-    setUserProfile({ ...userProfile, ...updatedData });
+    const nextProfile = { ...userProfile, ...updatedData };
+    setUserProfile(nextProfile);
     const userRef = doc(db, "users", currentUser.uid);
-    await updateDoc(userRef, { "profile": { ...userProfile, ...updatedData } });
+    await setDoc(userRef, { profile: nextProfile }, { merge: true });
   };
 
   const handleAddTransaction = async (data) => {
@@ -156,11 +158,11 @@ function AuthenticatedApp() {
       category: data.category,
       amount: `${sign}${currency.symbol}${data.amount.toLocaleString()}`,
       date: txDate,
-      cardId: data.cardId || null,
+      cardId: FEATURES.CARDS ? (data.cardId || null) : null,
       isRecurring: data.isRecurring || false,
     };
     await addDoc(collection(db, "users", currentUser.uid, "transactions"), newTransaction);
-    if (isExpense && data.cardId) {
+    if (FEATURES.CARDS && isExpense && data.cardId) {
       const cardRef = doc(db, "users", currentUser.uid, "cards", data.cardId);
       const cardDoc = await getDoc(cardRef);
       if (cardDoc.exists()) {
@@ -181,21 +183,56 @@ function AuthenticatedApp() {
       amount: `${sign}${currency.symbol}${updatedData.amount.toLocaleString()}`,
       date: updatedData.date ? new Date(updatedData.date).toISOString() : new Date().toISOString(),
       category: updatedData.category,
-      cardId: updatedData.cardId || null,
+      cardId: FEATURES.CARDS ? (updatedData.cardId || null) : null,
       isRecurring: updatedData.isRecurring || false,
     });
   };
 
-  const handleUpdateNotifications = async (newNotifications) => {
-    setNotifications(newNotifications);
+  const handleSetCurrency = async (newCurrency) => {
+    setCurrency(newCurrency);
     const userRef = doc(db, "users", currentUser.uid);
-    await updateDoc(userRef, { "preferences.notifications": newNotifications });
+    await setDoc(userRef, { preferences: { currency: newCurrency } }, { merge: true });
+  };
+
+  const handleSetTheme = async (newTheme) => {
+    setTheme(newTheme);
+    const userRef = doc(db, "users", currentUser.uid);
+    await setDoc(userRef, { preferences: { theme: newTheme } }, { merge: true });
+  };
+
+  const deleteSubcollection = async (subcollectionName) => {
+    const subRef = collection(db, "users", currentUser.uid, subcollectionName);
+    const snapshot = await getDocs(subRef);
+    const docs = snapshot.docs;
+    const CHUNK_SIZE = 400;
+
+    for (let i = 0; i < docs.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      docs.slice(i, i + CHUNK_SIZE).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+    return docs.length;
+  };
+
+  const handleClearAllData = async () => {
+    if (!currentUser) return;
+    await deleteSubcollection("transactions");
+    await deleteSubcollection("debtHolders");
+    await deleteSubcollection("cards");
+    try {
+      await deleteDoc(doc(db, "users", currentUser.uid, "settings", "notifications"));
+    } catch {
+      // Ignore if notification settings doc doesn't exist or isn't permitted by rules
+    }
+    setTransactions([]);
+    setDebtHolders([]);
+    setCards([]);
   };
 
   const [cards, setCards] = useState([]);
-  const [isCardsLoaded, setIsCardsLoaded] = useState(false);
+  const [isCardsLoaded, setIsCardsLoaded] = useState(!FEATURES.CARDS);
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !FEATURES.CARDS) return;
     const cardsRef = collection(db, "users", currentUser.uid, "cards");
     const unsubscribeCards = onSnapshot(cardsRef, (snapshot) => {
       setCards(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -205,7 +242,7 @@ function AuthenticatedApp() {
   }, [currentUser]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !FEATURES.CARDS) return;
     // Show onboarding if data is loaded AND no cards exist AND user hasn't seen it
     const onboardingKey = `hasSeenOnboarding_${currentUser.uid}`;
     const hasSeenOnboarding = localStorage.getItem(onboardingKey);
@@ -223,16 +260,19 @@ function AuthenticatedApp() {
   };
 
   const handleAddCard = async (newCard) => {
+    if (!FEATURES.CARDS) return;
     await addDoc(collection(db, "users", currentUser.uid, "cards"), {
       ...newCard, spent: 0, frozen: false, security: { online: true, atm: true, international: false }
     });
   };
 
   const handleUpdateCard = async (updatedCard) => {
+    if (!FEATURES.CARDS) return;
     await updateDoc(doc(db, "users", currentUser.uid, "cards", updatedCard.id), updatedCard);
   };
 
   const handleDeleteCard = async (cardId) => {
+    if (!FEATURES.CARDS) return;
     await deleteDoc(doc(db, "users", currentUser.uid, "cards", cardId));
   };
 
@@ -605,17 +645,19 @@ function AuthenticatedApp() {
                       onOpenPremium={() => setIsPremiumModalOpen(true)}
                     />
                   } />
-                  <Route path="/analytics" element={<Analytics transactions={transactions} currency={currency} cards={cards} />} />
-                  <Route path="/cards" element={
-                    <Cards
-                      currency={currency}
-                      cards={cards}
-                      transactions={transactions}
-                      onAddCard={handleAddCard}
-                      onUpdateCard={handleUpdateCard}
-                      onDeleteCard={handleDeleteCard}
-                    />
-                  } />
+                  <Route path="/analytics" element={<Analytics transactions={transactions} currency={currency} />} />
+                  {FEATURES.CARDS && (
+                    <Route path="/cards" element={
+                      <Cards
+                        currency={currency}
+                        cards={cards}
+                        transactions={transactions}
+                        onAddCard={handleAddCard}
+                        onUpdateCard={handleUpdateCard}
+                        onDeleteCard={handleDeleteCard}
+                      />
+                    } />
+                  )}
                   <Route path="/debt-holders" element={
                     <DebtHolders
                       currency={currency}
@@ -632,16 +674,12 @@ function AuthenticatedApp() {
                   <Route path="/profile" element={
                     <Profile
                       currency={currency}
-                      setCurrency={setCurrency}
+                      setCurrency={handleSetCurrency}
                       theme={theme}
-                      setTheme={setTheme}
-                      notifications={notifications}
-                      setNotifications={handleUpdateNotifications}
-                      security={security}
-                      setSecurity={setSecurity}
+                      setTheme={handleSetTheme}
                       user={userProfile}
                       setUser={handleUpdateProfile}
-                      onShowOnboarding={() => setIsOnboardingOpen(true)}
+                      onClearAllData={handleClearAllData}
                     />
                   } />
                   <Route path="*" element={<Navigate to="/dashboard" replace />} />
@@ -658,11 +696,13 @@ function AuthenticatedApp() {
         onClose={handleCloseOnboarding}
       />
 
-      <PremiumModal
-        isOpen={isPremiumModalOpen}
-        onClose={() => setIsPremiumModalOpen(false)}
-        onUpgrade={() => { handleUpdateProfile({ isPremium: true }); setIsPremiumModalOpen(false); }}
-      />
+      {FEATURES.PREMIUM_GATES && (
+        <PremiumModal
+          isOpen={isPremiumModalOpen}
+          onClose={() => setIsPremiumModalOpen(false)}
+          onUpgrade={() => { handleUpdateProfile({ isPremium: true }); setIsPremiumModalOpen(false); }}
+        />
+      )}
     </div>
   );
 }

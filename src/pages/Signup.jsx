@@ -3,6 +3,23 @@ import { useAuth } from '../context/AuthContext';
 import { Mail, Lock, User, Loader, AlertCircle, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
+const getSignupErrorMessage = (err) => {
+    switch (err?.code) {
+        case 'auth/email-already-in-use':
+            return 'An account with this email already exists. Try signing in instead.';
+        case 'auth/invalid-email':
+            return 'Please enter a valid email address.';
+        case 'auth/weak-password':
+            return 'Password must be at least 6 characters.';
+        case 'auth/operation-not-allowed':
+            return 'Email/Password sign-up is not enabled in Firebase Console.';
+        case 'auth/too-many-requests':
+            return 'Too many attempts. Please wait a moment and try again.';
+        default:
+            return err?.message || 'Failed to create an account.';
+    }
+};
+
 export default function Signup({ toggleView }) {
     const { signup, googleSignIn } = useAuth();
     const [name, setName] = useState('');
@@ -15,18 +32,25 @@ export default function Signup({ toggleView }) {
     async function handleSubmit(e) {
         e.preventDefault();
 
+        if (!name.trim()) {
+            return setError('Please enter your full name.');
+        }
+        if (password.length < 6) {
+            return setError('Password must be at least 6 characters.');
+        }
         if (password !== confirmPassword) {
-            return setError('Passwords do not match');
+            return setError('Passwords do not match.');
         }
 
         try {
             setError('');
             setLoading(true);
-            await signup(email, password, name);
+            await signup(email.trim(), password, name.trim());
         } catch (err) {
-            setError('Failed to create an account: ' + err.message);
+            setError(getSignupErrorMessage(err));
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     }
 
     async function handleGoogleSignIn() {
@@ -93,6 +117,7 @@ export default function Signup({ toggleView }) {
                                 placeholder="John Doe"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
+                                autoComplete="name"
                                 required
                                 className="w-full bg-white/5 border border-white/10 rounded-2xl py-3.5 pl-12 pr-4 text-white placeholder:text-gray-600 focus:outline-none focus:border-brand-blue/50 focus:ring-1 focus:ring-brand-blue/50 transition-all font-medium"
                             />
@@ -108,6 +133,7 @@ export default function Signup({ toggleView }) {
                                 placeholder="john@example.com"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
+                                autoComplete="email"
                                 required
                                 className="w-full bg-white/5 border border-white/10 rounded-2xl py-3.5 pl-12 pr-4 text-white placeholder:text-gray-600 focus:outline-none focus:border-brand-blue/50 focus:ring-1 focus:ring-brand-blue/50 transition-all font-medium"
                             />
@@ -124,6 +150,8 @@ export default function Signup({ toggleView }) {
                                     placeholder="••••••••"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
+                                    autoComplete="new-password"
+                                    minLength={6}
                                     required
                                     className="w-full bg-white/5 border border-white/10 rounded-2xl py-3.5 pl-12 pr-4 text-white placeholder:text-gray-600 focus:outline-none focus:border-brand-blue/50 focus:ring-1 focus:ring-brand-blue/50 transition-all font-medium text-sm"
                                 />
@@ -138,6 +166,8 @@ export default function Signup({ toggleView }) {
                                     placeholder="••••••••"
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}
+                                    autoComplete="new-password"
+                                    minLength={6}
                                     required
                                     className="w-full bg-white/5 border border-white/10 rounded-2xl py-3.5 pl-12 pr-4 text-white placeholder:text-gray-600 focus:outline-none focus:border-brand-blue/50 focus:ring-1 focus:ring-brand-blue/50 transition-all font-medium text-sm"
                                 />

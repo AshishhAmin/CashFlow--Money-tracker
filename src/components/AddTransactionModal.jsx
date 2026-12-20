@@ -2,6 +2,7 @@ import { X, Calendar as CalendarIcon, Zap, ArrowDown, ArrowUp, RefreshCw } from 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CalendarFilter from './CalendarFilter';
+import { FEATURES } from '../utils/featureFlags';
 
 const expenseCategories = ['Food', 'Shopping', 'Transport', 'Bills', 'Rent', 'Utilities', 'Subscriptions', 'Essentials', 'People', 'Transfers', 'Other'];
 const incomeCategories = ['Work', 'Freelance', 'Gift', 'People', 'Transfers', 'Other'];
@@ -33,7 +34,7 @@ export default function AddTransactionModal({ isOpen, onClose, onAdd, type = 'ex
                 setAmount('');
                 setIsRecurring(false);
                 setDate(new Date().toISOString().split('T')[0]);
-                setSelectedCardId(cards.length === 1 ? cards[0].id : '');
+                setSelectedCardId(FEATURES.CARDS && cards.length === 1 ? cards[0].id : '');
             }
         }
     }, [isOpen, type, cards, initialData]);
@@ -50,7 +51,7 @@ export default function AddTransactionModal({ isOpen, onClose, onAdd, type = 'ex
             category,
             type,
             date,
-            cardId: selectedCardId,
+            cardId: FEATURES.CARDS ? selectedCardId : null,
             isRecurring
         });
         onClose();
@@ -112,8 +113,8 @@ export default function AddTransactionModal({ isOpen, onClose, onAdd, type = 'ex
                                 className="w-full bg-white/5 rounded-xl px-4 py-2.5 text-sm text-white font-black tracking-tight focus:outline-none focus:bg-white/10 transition-all placeholder:text-gray-700 border border-white/5"
                             />
 
-                            {/* Date & Card */}
-                            <div className="grid grid-cols-2 gap-2">
+                            {/* Date (and Card selector when feature flag is enabled) */}
+                            <div className={`grid gap-2 ${FEATURES.CARDS ? 'grid-cols-2' : 'grid-cols-1'}`}>
                                 <div className="relative">
                                     <button
                                         type="button"
@@ -135,18 +136,20 @@ export default function AddTransactionModal({ isOpen, onClose, onAdd, type = 'ex
                                     )}
                                 </div>
 
-                                <select
-                                    value={selectedCardId}
-                                    onChange={(e) => setSelectedCardId(e.target.value)}
-                                    className="bg-white/5 border border-white/5 rounded-xl px-3 py-2.5 text-white text-[9px] font-black uppercase tracking-widest focus:outline-none hover:bg-white/10 transition-all appearance-none cursor-pointer"
-                                >
-                                    <option value="" className="bg-black">Cash</option>
-                                    {cards.map(card => (
-                                        <option key={card.id} value={card.id} className="bg-black">
-                                            {card.name || 'Card'} •{card.number?.slice(-4)}
-                                        </option>
-                                    ))}
-                                </select>
+                                {FEATURES.CARDS && (
+                                    <select
+                                        value={selectedCardId}
+                                        onChange={(e) => setSelectedCardId(e.target.value)}
+                                        className="bg-white/5 border border-white/5 rounded-xl px-3 py-2.5 text-white text-[9px] font-black uppercase tracking-widest focus:outline-none hover:bg-white/10 transition-all appearance-none cursor-pointer"
+                                    >
+                                        <option value="" className="bg-black">Cash</option>
+                                        {cards.map(card => (
+                                            <option key={card.id} value={card.id} className="bg-black">
+                                                {card.name || 'Card'} •{card.number?.slice(-4)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                             </div>
 
                             {/* Categories */}

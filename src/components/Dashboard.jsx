@@ -1,36 +1,69 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Wallet, Bell, Plus, Upload, BarChart3, Scan, Crown, Zap, TrendingUp, ChevronRight } from 'lucide-react';
+import { Plus, Upload, BarChart3, Scan, ChevronRight, ChevronLeft, Calendar, ChevronDown } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import BalanceCard from './BalanceCard';
 import ActivityList from './ActivityList';
 import AddTransactionModal from './AddTransactionModal';
 import ScanReceiptModal from './ScanReceiptModal';
-import NotificationsModal from './NotificationsModal';
-import { useEffect } from 'react';
 
 import { CATEGORY_COLORS } from '../utils/constants';
-import { useNotifications } from '../hooks/useNotifications';
 import CardFilterDropdown from './CardFilterDropdown';
 import { containerVariants, itemVariants } from '../utils/motionConfig';
+import { FEATURES } from '../utils/featureFlags';
 
-export default function Dashboard({ transactions, onAddTransaction, onDeleteTransaction, onEditTransaction, currency, user, cards, isCardsLoaded, onUpdateProfile, onOpenPremium }) {
+const toMonthKey = (date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+const formatMonthLabel = (monthKey, style = 'short') => {
+    if (!monthKey || monthKey === 'all') return 'All Time';
+    const [y, m] = monthKey.split('-').map(Number);
+    const d = new Date(y, m - 1, 1);
+    return d.toLocaleDateString('en-IN', {
+        month: style === 'long' ? 'long' : 'short',
+        year: 'numeric',
+    });
+};
+
+const shiftMonthKey = (monthKey, delta) => {
+    const [y, m] = monthKey.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    return toMonthKey(d);
+};
+
+export default function Dashboard({ transactions, onAddTransaction, onDeleteTransaction, onEditTransaction, currency, user, cards, onOpenPremium }) {
     const navigate = useNavigate();
+    const currentMonthKey = toMonthKey(new Date());
     const [activeModalType, setActiveModalType] = useState(null);
     const [editingTransaction, setEditingTransaction] = useState(null);
     const [isScanModalOpen, setIsScanModalOpen] = useState(false);
-    const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
     const [selectedCardId, setSelectedCardId] = useState(null); // null = Overall
+    const [selectedMonth, setSelectedMonth] = useState(currentMonthKey); // 'YYYY-MM' | 'all'
+    const [isMonthMenuOpen, setIsMonthMenuOpen] = useState(false);
+    const monthMenuRef = useRef(null);
 
-    const {
-        notifications,
-        unreadCount,
-        markAsRead,
-        markAllRead,
-        clearAll,
-        readIds
-    } = useNotifications(user, transactions, cards, currency);
+    useEffect(() => {
+        if (!isMonthMenuOpen) return;
+        const handleOutside = (e) => {
+            if (monthMenuRef.current && !monthMenuRef.current.contains(e.target)) {
+                setIsMonthMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, [isMonthMenuOpen]);
+
+    // Build list of available months (always includes current month)
+    const availableMonths = useMemo(() => {
+        const set = new Set([currentMonthKey]);
+        (transactions || []).forEach((tx) => {
+            if (!tx?.date) return;
+            const d = new Date(tx.date);
+            if (!isNaN(d.getTime())) set.add(toMonthKey(d));
+        });
+        return Array.from(set).sort((a, b) => b.localeCompare(a));
+    }, [transactions, currentMonthKey]);
 
     const handleEditClick = (transaction) => {
         setEditingTransaction(transaction);
@@ -39,46 +72,47 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
     };
 
     const handleScanClick = () => {
-        if (user?.isPremium) {
+        if (!FEATURES.PREMIUM_GATES || user?.isPremium) {
             setIsScanModalOpen(true);
         } else {
-            onOpenPremium();
+            onOpenPremium?.();
         }
     };
 
-    // Filter transactions by selected card (null = all)
-    const filteredTransactions = useMemo(() => {
-        if (!selectedCardId) return transactions || [];
+    // Filter transactions by selected card (when flag enabled)
+    const cardFilteredTransactions = useMemo(() => {
+        if (!FEATURES.CARDS || !selectedCardId) return transactions || [];
         return (transactions || []).filter(tx => tx.cardId === selectedCardId);
     }, [transactions, selectedCardId]);
 
-    const currentMonthData = useMemo(() => {
-        const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    // Filter transactions by selected month
+    const filteredTransactions = useMemo(() => {
+        if (selectedMonth === 'all') return cardFilteredTransactions;
+        return cardFilteredTransactions.filter((tx) => {
+            if (!tx?.date) return false;
+            const d = new Date(tx.date);
+            return !isNaN(d.getTime()) && toMonthKey(d) === selectedMonth;
+        });
+    }, [cardFilteredTransactions, selectedMonth]);
 
+    const periodData = useMemo(() => {
         return filteredTransactions.reduce((acc, tx) => {
-            const txDate = new Date(tx?.date || new Date());
             const amountStr = tx?.amount || '0';
             const val = parseFloat(amountStr.replace(/[^\d.-]/g, ''));
-
-            // All-time totals (for balance)
-            if (val > 0) acc.totalIncome += val;
-            else acc.totalExpense += Math.abs(val);
-
-            // current month totals
-            if (txDate >= startOfMonth) {
-                if (val > 0) acc.monthlyIncome += val;
-                else acc.monthlyExpense += Math.abs(val);
-                acc.monthTransactions.push(tx);
-            }
+            if (isNaN(val)) return acc;
+            if (val > 0) acc.income += val;
+            else acc.expense += Math.abs(val);
             return acc;
-        }, { totalIncome: 0, totalExpense: 0, monthlyIncome: 0, monthlyExpense: 0, monthTransactions: [] });
+        }, { income: 0, expense: 0 });
     }, [filteredTransactions]);
 
-    const totalBalance = (currentMonthData.totalIncome - currentMonthData.totalExpense).toFixed(2);
+    const periodLabel = formatMonthLabel(selectedMonth, 'short');
+    const periodLongLabel = formatMonthLabel(selectedMonth, 'long');
+    const totalBalance = Number((periodData.income - periodData.expense).toFixed(2));
+    const canGoNext = selectedMonth !== 'all' && selectedMonth < currentMonthKey;
 
     const donutData = useMemo(() => {
-        const expenses = (currentMonthData?.monthTransactions || []).filter(t => t?.amount?.startsWith('-'));
+        const expenses = filteredTransactions.filter(t => t?.amount?.startsWith('-'));
         const catMap = {};
         expenses.forEach(tx => {
             if (!tx?.amount) return;
@@ -94,9 +128,9 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                 color: CATEGORY_COLORS[name] || CATEGORY_COLORS['Other']
             }))
             .sort((a, b) => b.value - a.value);
-    }, [currentMonthData]);
+    }, [filteredTransactions]);
 
-    const totalExpenseValue = currentMonthData.monthlyExpense;
+    const totalExpenseValue = periodData.expense;
 
     // Use shared motionConfig variants
     const container = containerVariants;
@@ -126,38 +160,105 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                 currency={currency}
             />
 
-            {/* Premium Header Decoration */}
-            <div className="hidden md:block absolute top-0 right-0 w-[40%] h-[300px] bg-neon-green/10 blur-[100px] -z-10 rounded-full animate-pulse" />
+            {/* Header Decoration */}
+            <div className="hidden md:block absolute top-0 right-0 w-[40%] h-[300px] bg-neon-green/10 blur-[100px] -z-10 rounded-full pointer-events-none" />
 
             {/* Header */}
-            <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 md:gap-0 mb-10">
+            <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 md:mb-10">
                 <motion.div
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                 >
-                    <div className="flex items-center gap-4">
-                        <h1 className="text-2xl md:text-4xl font-black text-white tracking-tighter uppercase leading-none">
-                            DASH<span className="text-neon-green">BOARD</span>
-                        </h1>
-                        <div className="flex items-center gap-2 px-2 md:px-3 py-1 md:py-1.5 rounded-full glass border-white/5 bg-white/5">
-                            <div className="w-1 md:w-1.5 h-1 md:h-1.5 rounded-full bg-neon-green shadow-neon" />
-                            <span className="text-[8px] md:text-[10px] font-black text-gray-400 uppercase tracking-widest">On Track</span>
-                        </div>
-                    </div>
+                    <h1 className="text-2xl md:text-4xl font-black text-white tracking-tighter uppercase leading-none">
+                        DASH<span className="text-neon-green">BOARD</span>
+                    </h1>
                 </motion.div>
 
+                {/* Month Filter Control */}
+                <div ref={monthMenuRef} className="relative flex items-center gap-1 bg-white/5 border border-white/10 rounded-2xl p-1 self-stretch sm:self-auto justify-between sm:justify-start">
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setSelectedMonth((prev) =>
+                                prev === 'all' ? currentMonthKey : shiftMonthKey(prev, -1)
+                            )
+                        }
+                        className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-all"
+                        aria-label="Previous month"
+                        title="Previous month"
+                    >
+                        <ChevronLeft size={16} />
+                    </button>
 
+                    <button
+                        type="button"
+                        onClick={() => setIsMonthMenuOpen((open) => !open)}
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-white/10 transition-all min-w-[132px] justify-center"
+                    >
+                        <Calendar size={14} className="text-neon-green shrink-0" />
+                        <span className="text-[11px] font-black uppercase tracking-widest text-white">
+                            {periodLabel}
+                        </span>
+                        <ChevronDown
+                            size={13}
+                            className={`text-gray-400 transition-transform ${isMonthMenuOpen ? 'rotate-180' : ''}`}
+                        />
+                    </button>
 
-                <div className="hidden md:block">
-                    <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-neon-green shadow-neon animate-pulse"></div>
-                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Workspace Active</span>
-                    </div>
+                    <button
+                        type="button"
+                        disabled={!canGoNext}
+                        onClick={() =>
+                            setSelectedMonth((prev) =>
+                                prev === 'all' ? currentMonthKey : shiftMonthKey(prev, 1)
+                            )
+                        }
+                        className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-gray-400"
+                        aria-label="Next month"
+                        title="Next month"
+                    >
+                        <ChevronRight size={16} />
+                    </button>
+
+                    {isMonthMenuOpen && (
+                        <div className="absolute right-0 top-full mt-2 w-48 glass-card border border-white/10 p-1.5 z-50 shadow-2xl max-h-64 overflow-y-auto scrollbar-premium">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedMonth('all');
+                                    setIsMonthMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${selectedMonth === 'all'
+                                    ? 'bg-neon-green text-black'
+                                    : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                                    }`}
+                            >
+                                All Time
+                            </button>
+                            <div className="h-px bg-white/5 my-1" />
+                            {availableMonths.map((mk) => (
+                                <button
+                                    key={mk}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedMonth(mk);
+                                        setIsMonthMenuOpen(false);
+                                    }}
+                                    className={`w-full text-left px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${selectedMonth === mk
+                                        ? 'bg-neon-green text-black'
+                                        : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                                        }`}
+                                >
+                                    {formatMonthLabel(mk, 'long')}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </header>
 
-            {/* Card Filter Dropdown — only shows when 2+ cards */}
-            {(cards || []).length > 1 && (
+            {/* Card Filter Dropdown — only shows when CARDS flag is enabled and 2+ cards exist */}
+            {FEATURES.CARDS && (cards || []).length > 1 && (
                 <div className="mb-8 flex items-center gap-3">
                     <p className="text-[9px] font-black text-gray-600 uppercase tracking-[0.3em] shrink-0">View</p>
                     <CardFilterDropdown
@@ -180,9 +281,10 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                     <div className="glass-card p-5 md:p-8 h-full relative overflow-hidden group">
                         <BalanceCard
                             totalBalance={totalBalance}
-                            income={currentMonthData.totalIncome}
-                            expenses={currentMonthData.totalExpense}
+                            income={periodData.income}
+                            expenses={periodData.expense}
                             currency={currency}
+                            periodLabel={periodLabel}
                         />
                     </div>
                 </motion.div>
@@ -211,13 +313,13 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                         onClick={handleScanClick}
                         className="glass-card p-4 md:p-6 flex flex-col items-center justify-center gap-2 md:gap-3 hover:bg-brand-blue/10 border-white/5 transition-all duration-500 group relative"
                     >
-                        {!user?.isPremium && (
+                        {FEATURES.PREMIUM_GATES && !user?.isPremium && (
                             <span className="absolute top-2 right-2 bg-brand-yellow text-black text-[6px] md:text-[8px] px-1 md:px-1.5 py-0.5 rounded-lg font-black z-10">PRO</span>
                         )}
                         <div className="p-2.5 md:p-3 rounded-xl md:rounded-2xl bg-brand-blue/10 text-brand-blue group-hover:scale-110 group-hover:bg-brand-blue group-hover:text-white transition-all">
                             <Scan size={20} md:size={24} />
                         </div>
-                        <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest text-gray-400 group-hover:text-white">AI Scan</span>
+                        <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest text-gray-400 group-hover:text-white">Scan Receipt</span>
                     </button>
                     <button
                         onClick={() => navigate('/analytics')}
@@ -235,7 +337,7 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                     <div className="flex justify-between items-center mb-8">
                         <div>
                             <h3 className="text-xl font-black tracking-tight text-white uppercase">Expenses</h3>
-                            <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest text-brand-yellow">This Month</p>
+                            <p className="text-gray-400 text-[10px] font-black uppercase tracking-widest">{periodLongLabel}</p>
                         </div>
                         <motion.button
                             whileHover={{ x: 5 }}
@@ -247,57 +349,67 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                     </div>
 
                     <div className="flex flex-col items-center">
-                        <div className="relative w-[220px] h-[220px] mb-8">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={donutData}
-                                        innerRadius={75}
-                                        outerRadius={100}
-                                        paddingAngle={4}
-                                        dataKey="value"
-                                        stroke="none"
-                                        cornerRadius={8}
-                                        isAnimationActive={window.innerWidth > 768}
-                                    >
-                                        {donutData.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={entry.color} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip
-                                        contentStyle={{
-                                            backgroundColor: '#0A0A0A',
-                                            border: '1px solid rgba(255,255,255,0.1)',
-                                            borderRadius: '12px',
-                                            color: '#fff',
-                                            fontSize: '10px',
-                                            fontWeight: '900',
-                                            boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-                                            backdropFilter: window.innerWidth > 768 ? 'blur(10px)' : 'none'
-                                        }}
-                                        itemStyle={{ color: '#fff', padding: '0px' }}
-                                        labelStyle={{ color: 'rgba(255,255,255,0.5)', marginBottom: '4px' }}
-                                        wrapperStyle={{ zIndex: 100 }}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                <span className="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">Spent</span>
-                                <span className="text-white font-black text-3xl tracking-tighter">{currency.symbol}{totalExpenseValue.toLocaleString()}</span>
-                            </div>
-                        </div>
-
-                        <div className="w-full grid grid-cols-2 gap-3">
-                            {donutData.slice(0, 4).map((d, i) => (
-                                <div key={i} className="bg-white/5 p-3 rounded-2xl border border-white/5 flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full shadow-neon" style={{ backgroundColor: d.color }}></div>
-                                        <span className="text-gray-400 text-[10px] font-black uppercase truncate max-w-[60px]">{d.name}</span>
+                        {donutData.length > 0 ? (
+                            <>
+                                <div className="relative w-[220px] h-[220px] mb-8">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={donutData}
+                                                innerRadius={75}
+                                                outerRadius={100}
+                                                paddingAngle={4}
+                                                dataKey="value"
+                                                stroke="none"
+                                                cornerRadius={8}
+                                                isAnimationActive={window.innerWidth > 768}
+                                            >
+                                                {donutData.map((entry, index) => (
+                                                    <Cell key={`cell-${index}`} fill={entry.color} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip
+                                                formatter={(value) => [`${currency.symbol}${Number(value).toLocaleString()}`, 'Spent']}
+                                                contentStyle={{
+                                                    backgroundColor: '#0A0A0A',
+                                                    border: '1px solid rgba(255,255,255,0.1)',
+                                                    borderRadius: '12px',
+                                                    color: '#fff',
+                                                    fontSize: '10px',
+                                                    fontWeight: '900',
+                                                    boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+                                                    backdropFilter: window.innerWidth > 768 ? 'blur(10px)' : 'none'
+                                                }}
+                                                itemStyle={{ color: '#fff', padding: '0px' }}
+                                                labelStyle={{ color: 'rgba(255,255,255,0.5)', marginBottom: '4px' }}
+                                                wrapperStyle={{ zIndex: 100 }}
+                                            />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                        <span className="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">Spent</span>
+                                        <span className="text-white font-black text-3xl tracking-tighter">{currency.symbol}{totalExpenseValue.toLocaleString()}</span>
                                     </div>
-                                    <span className="text-white font-black text-xs">{Math.round((d.value / totalExpenseValue) * 100)}%</span>
                                 </div>
-                            ))}
-                        </div>
+
+                                <div className="w-full grid grid-cols-2 gap-3">
+                                    {donutData.slice(0, 4).map((d, i) => (
+                                        <div key={i} className="bg-white/5 p-3 rounded-2xl border border-white/5 flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full shadow-neon" style={{ backgroundColor: d.color }}></div>
+                                                <span className="text-gray-400 text-[10px] font-black uppercase truncate max-w-[60px]">{d.name}</span>
+                                            </div>
+                                            <span className="text-white font-black text-xs">{totalExpenseValue > 0 ? Math.round((d.value / totalExpenseValue) * 100) : 0}%</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : (
+                            <div className="w-full py-16 flex flex-col items-center justify-center text-center border border-dashed border-white/10 rounded-2xl">
+                                <p className="text-gray-400 text-xs font-black uppercase tracking-widest">No expenses</p>
+                                <p className="text-gray-600 text-[10px] font-bold uppercase tracking-widest mt-1">{periodLongLabel}</p>
+                            </div>
+                        )}
                     </div>
                 </motion.div>
 
@@ -310,52 +422,82 @@ export default function Dashboard({ transactions, onAddTransaction, onDeleteTran
                     />
                 </motion.div>
 
-                {/* Monthly Budget Bento */}
+                {/* Monthly Cash Flow / Budget Bento */}
                 <motion.div variants={item} className="lg:col-span-6 glass-card p-5 md:p-8">
                     {(() => {
-                        // If a card is selected, use that card's limit; otherwise sum all unfrozen cards
                         let budgetLimit;
-                        if (selectedCardId) {
-                            const selectedCard = (cards || []).find(c => c.id === selectedCardId);
-                            budgetLimit = parseFloat(selectedCard?.limit) || 50000;
+                        let isCardBased = false;
+                        if (FEATURES.CARDS) {
+                            isCardBased = true;
+                            if (selectedCardId) {
+                                const selectedCard = (cards || []).find(c => c.id === selectedCardId);
+                                budgetLimit = parseFloat(selectedCard?.limit) || 50000;
+                            } else {
+                                const unfrozenCards = (cards || []).filter(c => !c.frozen && !c.status?.includes('frozen'));
+                                const totalLimit = unfrozenCards.reduce((sum, card) => sum + (parseFloat(card.limit) || 0), 0);
+                                budgetLimit = totalLimit > 0 ? totalLimit : 50000;
+                            }
                         } else {
-                            const unfrozenCards = (cards || []).filter(c => !c.frozen && !c.status?.includes('frozen'));
-                            const totalLimit = unfrozenCards.reduce((sum, card) => sum + (parseFloat(card.limit) || 0), 0);
-                            budgetLimit = totalLimit > 0 ? totalLimit : 50000;
+                            budgetLimit = periodData.income > 0 ? periodData.income : 0;
                         }
-                        const progress = Math.min((currentMonthData.monthlyExpense / budgetLimit) * 100, 100);
+
+                        const progress = budgetLimit > 0 ? Math.min((periodData.expense / budgetLimit) * 100, 100) : 0;
+                        const netPeriod = periodData.income - periodData.expense;
 
                         return (
                             <>
                                 <div className="flex justify-between items-end mb-8 text-white">
                                     <div>
-                                        <h3 className="text-lg md:text-xl font-black tracking-tight uppercase">Monthly Budget</h3>
+                                        <h3 className="text-lg md:text-xl font-black tracking-tight uppercase">
+                                            {isCardBased ? 'Monthly Budget' : selectedMonth === 'all' ? 'Overall Cash Flow' : `${periodLabel} Cash Flow`}
+                                        </h3>
                                         <p className="text-gray-500 text-[8px] md:text-[10px] font-black uppercase tracking-widest mt-1">
-                                            Limit: <span className="text-white">{currency.symbol}{budgetLimit.toLocaleString()}</span>
+                                            {isCardBased ? (
+                                                <>Limit: <span className="text-white">{currency.symbol}{budgetLimit.toLocaleString()}</span></>
+                                            ) : (
+                                                <>Cash In: <span className="text-neon-green">{currency.symbol}{periodData.income.toLocaleString()}</span></>
+                                            )}
                                         </p>
                                     </div>
                                     <div className="text-right">
-                                        <span className="text-2xl md:text-3xl font-black text-white tracking-tighter">{currency.symbol}{currentMonthData.monthlyExpense.toLocaleString()}</span>
-                                        <span className="text-gray-500 text-[8px] md:text-[10px] font-black block uppercase tracking-widest mt-1 text-glow">Spent</span>
+                                        <span className="text-2xl md:text-3xl font-black text-white tracking-tighter">{currency.symbol}{periodData.expense.toLocaleString()}</span>
+                                        <span className="text-gray-500 text-[8px] md:text-[10px] font-black block uppercase tracking-widest mt-1 text-glow">
+                                            {isCardBased ? 'Spent' : 'Cash Out'}
+                                        </span>
                                     </div>
                                 </div>
                                 <div className="relative h-4 bg-white/5 rounded-full overflow-hidden border border-white/5">
                                     <motion.div
                                         initial={{ width: 0 }}
                                         animate={{ width: `${progress}%` }}
-                                        transition={{ duration: 1.5, ease: "easeOut" }}
+                                        transition={{ duration: 0.8, ease: "easeOut" }}
                                         className={`absolute top-0 left-0 h-full rounded-full ${progress > 90 ? 'bg-neon-red' : 'bg-neon-green'} shadow-neon relative`}
                                     >
                                         <div className="absolute top-0 right-0 w-8 h-full bg-white/20 animate-pulse" />
                                     </motion.div>
                                 </div>
                                 <div className="flex justify-between mt-4">
-                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                        {Math.max(0, budgetLimit - currentMonthData.monthlyExpense).toLocaleString()} remaining
-                                    </p>
-                                    <p className={`text-[10px] font-black uppercase tracking-widest ${progress > 90 ? 'text-neon-red' : 'text-neon-green'}`}>
-                                        {Math.round(progress)}% Used
-                                    </p>
+                                    {budgetLimit > 0 ? (
+                                        <>
+                                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                                                {netPeriod >= 0
+                                                    ? `${currency.symbol}${Math.max(0, budgetLimit - periodData.expense).toLocaleString()} remaining`
+                                                    : `${currency.symbol}${Math.abs(netPeriod).toLocaleString()} over cash in`}
+                                            </p>
+                                            <p className={`text-[10px] font-black uppercase tracking-widest ${progress > 90 ? 'text-neon-red' : 'text-neon-green'}`}>
+                                                {Math.round(progress)}% Used
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                                                Add cash in to compare against cash out
+                                            </p>
+                                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                                                —
+                                            </p>
+                                        </>
+                                    )}
                                 </div>
                             </>
                         );

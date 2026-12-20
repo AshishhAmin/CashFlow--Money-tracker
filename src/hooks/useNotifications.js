@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { doc, onSnapshot, setDoc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { AlertTriangle, Info, TrendingDown, TrendingUp, CreditCard, Wallet } from 'lucide-react';
+import { FEATURES } from '../utils/featureFlags';
 
 const getRelativeTime = (date) => {
     const now = new Date();
@@ -51,37 +52,50 @@ export function useNotifications(user, transactions = [], cards = [], currency =
     const allNotifications = useMemo(() => {
         const notifs = [];
 
-        // Budget Logic
-        const unfrozenCards = (cards || []).filter(c => !c.frozen && !c.status?.includes('frozen'));
-        const totalLimit = unfrozenCards.reduce((sum, card) => sum + (parseFloat(card.limit) || 0), 0);
-        const budgetLimit = totalLimit > 0 ? totalLimit : 50000;
-
-        const totalExpenses = transactions.reduce((sum, tx) => {
+        // Budget Logic — uses card limits only when CARDS feature flag is enabled
+        const now = new Date();
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        const monthlyIncome = transactions.reduce((sum, tx) => {
+            const d = tx?.date ? new Date(tx.date) : null;
+            if (!d || d < startOfMonth) return sum;
+            const val = parseFloat(tx.amount.replace(/[^\d.-]/g, ''));
+            return val > 0 ? sum + val : sum;
+        }, 0);
+        const monthlyExpenses = transactions.reduce((sum, tx) => {
+            const d = tx?.date ? new Date(tx.date) : null;
+            if (!d || d < startOfMonth) return sum;
             const val = parseFloat(tx.amount.replace(/[^\d.-]/g, ''));
             return val < 0 ? sum + Math.abs(val) : sum;
         }, 0);
 
-        const budgetPercent = (totalExpenses / budgetLimit) * 100;
-        const monthKey = new Date().toISOString().slice(0, 7); // YYYY-MM
+        let budgetLimit = monthlyIncome > 0 ? monthlyIncome : 50000;
+        if (FEATURES.CARDS) {
+            const unfrozenCards = (cards || []).filter(c => !c.frozen && !c.status?.includes('frozen'));
+            const totalLimit = unfrozenCards.reduce((sum, card) => sum + (parseFloat(card.limit) || 0), 0);
+            if (totalLimit > 0) budgetLimit = totalLimit;
+        }
 
-        if (budgetPercent >= 100) {
+        const budgetPercent = budgetLimit > 0 ? (monthlyExpenses / budgetLimit) * 100 : 0;
+        const monthKey = now.toISOString().slice(0, 7); // YYYY-MM
+
+        if (monthlyExpenses > 0 && budgetPercent >= 100) {
             notifs.push({
                 id: `budget-exceeded-${monthKey}`,
                 type: 'alert',
-                title: 'Budget Exceeded!',
-                message: `You've exceeded your monthly budget of ${currency.symbol}${budgetLimit.toLocaleString()}.`,
+                title: 'Spending Exceeded!',
+                message: `Your monthly cash out exceeded ${currency.symbol}${budgetLimit.toLocaleString()}.`,
                 time: 'Just now',
                 icon: AlertTriangle,
                 color: 'text-neon-red',
                 bg: 'bg-neon-red/10',
                 priority: 1
             });
-        } else if (budgetPercent >= 90) {
+        } else if (monthlyExpenses > 0 && budgetPercent >= 90) {
             notifs.push({
                 id: `budget-90-${monthKey}`,
                 type: 'alert',
-                title: 'Budget Warning',
-                message: `You've used 90% of your budget. ${currency.symbol}${(budgetLimit - totalExpenses).toLocaleString()} remaining.`,
+                title: 'Spending Warning',
+                message: `You've used 90% of this month's cash flow. ${currency.symbol}${(budgetLimit - monthlyExpenses).toLocaleString()} remaining.`,
                 time: 'Now',
                 icon: AlertTriangle,
                 color: 'text-amber-500',
@@ -109,20 +123,22 @@ export function useNotifications(user, transactions = [], cards = [], currency =
             });
         });
 
-        // Cards Frozen
-        (cards || []).filter(c => c.frozen || c.status?.includes('frozen')).forEach(card => {
-            notifs.push({
-                id: `card-frozen-${card.id}`,
-                type: 'alert',
-                title: 'Card Frozen',
-                message: `${card.alias || 'Card'} is currently frozen.`,
-                time: 'Active',
-                icon: CreditCard,
-                color: 'text-brand-blue',
-                bg: 'bg-brand-blue/10',
-                priority: 4
+        // Cards Frozen (only when CARDS feature flag is enabled)
+        if (FEATURES.CARDS) {
+            (cards || []).filter(c => c.frozen || c.status?.includes('frozen')).forEach(card => {
+                notifs.push({
+                    id: `card-frozen-${card.id}`,
+                    type: 'alert',
+                    title: 'Card Frozen',
+                    message: `${card.alias || 'Card'} is currently frozen.`,
+                    time: 'Active',
+                    icon: CreditCard,
+                    color: 'text-brand-blue',
+                    bg: 'bg-brand-blue/10',
+                    priority: 4
+                });
             });
-        });
+        }
 
         // Welcome
         if (transactions.length === 0) {

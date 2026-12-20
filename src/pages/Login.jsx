@@ -3,6 +3,25 @@ import { useAuth } from '../context/AuthContext';
 import { Mail, Lock, Loader, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
+const getAuthErrorMessage = (err) => {
+    switch (err?.code) {
+        case 'auth/invalid-credential':
+        case 'auth/wrong-password':
+        case 'auth/user-not-found':
+            return 'Incorrect email or password.';
+        case 'auth/invalid-email':
+            return 'Please enter a valid email address.';
+        case 'auth/operation-not-allowed':
+            return 'Email/Password sign-in is not enabled in Firebase Console.';
+        case 'auth/too-many-requests':
+            return 'Too many attempts. Please wait a moment and try again.';
+        case 'auth/user-disabled':
+            return 'This account has been disabled.';
+        default:
+            return err?.message || 'Failed to sign in.';
+    }
+};
+
 export default function Login({ toggleView }) {
     const { login, googleSignIn } = useAuth();
     const [email, setEmail] = useState('');
@@ -15,11 +34,12 @@ export default function Login({ toggleView }) {
         try {
             setError('');
             setLoading(true);
-            await login(email, password);
+            await login(email.trim(), password);
         } catch (err) {
-            setError('Failed to log in: ' + err.message);
+            setError(getAuthErrorMessage(err));
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     }
 
     async function handleGoogleSignIn() {
@@ -86,6 +106,7 @@ export default function Login({ toggleView }) {
                                 placeholder="name@example.com"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
+                                autoComplete="email"
                                 required
                                 className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white placeholder:text-gray-600 focus:outline-none focus:border-neon-green/50 focus:ring-1 focus:ring-neon-green/50 transition-all font-medium"
                             />
@@ -101,6 +122,7 @@ export default function Login({ toggleView }) {
                                 placeholder="••••••••"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
+                                autoComplete="current-password"
                                 required
                                 className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white placeholder:text-gray-600 focus:outline-none focus:border-neon-green/50 focus:ring-1 focus:ring-neon-green/50 transition-all font-medium"
                             />

@@ -13,19 +13,19 @@ export default function HelpSupportModal({ isOpen, onClose }) {
     const faqs = [
         {
             question: "How do I add a new transaction?",
-            answer: "Tap the '+' button in the bottom navigation bar or on the dashboard. Select 'Expense' or 'Income', enter the details, and tap 'Add'."
+            answer: "Use the 'Expense' or 'Income' button on the Dashboard, or tap 'Scan Receipt' to scan a bill automatically for free."
         },
         {
             question: "Can I change my default currency?",
-            answer: "Yes! Go to Profile > Preferences > Currency to switch between INR, USD, EUR, GBP, and JPY."
+            answer: "Yes! Go to Settings > Preferences > Currency to switch between INR, USD, EUR, GBP, and JPY."
         },
         {
-            question: "How secure is my data?",
-            answer: "Your data is stored locally on your device. We don't have access to your financial information. You can also enable App Lock in Profile > Account > Security."
+            question: "How does Debt Holder work?",
+            answer: "Open Debt Holder from the sidebar to track money you've lent out. Adding to an existing person keeps a dated history of every entry and lets you settle items individually."
         },
         {
-            question: "How do I export my data?",
-            answer: "Currently, data export is in beta. We are working on a feature to export your transactions as a CSV or PDF file."
+            question: "How do I change my password?",
+            answer: "Go to Settings > Account > Change Password to update your sign-in password securely."
         }
     ];
 
@@ -138,24 +138,4 @@ export default function HelpSupportModal({ isOpen, onClose }) {
             </div>
         </div>
     );
-}
-
-function ShieldCheckIcon({ size, className }) {
-    return (
-        <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={className}
-        >
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-            <path d="m9 12 2 2 4-4" />
-        </svg>
-    )
 }

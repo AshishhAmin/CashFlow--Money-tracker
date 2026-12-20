@@ -1,14 +1,14 @@
 import { ArrowUp, ArrowDown, TrendingUp } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-export default function BalanceCard({ totalBalance, income, expenses, currency }) {
-    // Monthly savings rate = (income - expenses) / income * 100
+export default function BalanceCard({ totalBalance, income, expenses, currency, periodLabel = 'Monthly' }) {
+    // Savings rate = (income - expenses) / income * 100
     const hasIncome = income > 0;
     const savingsRate = hasIncome ? ((income - expenses) / income) * 100 : null;
     const isPositive = savingsRate === null || savingsRate >= 0;
     const rateLabel = savingsRate === null
-        ? 'No Data'
-        : `${isPositive ? '+' : ''}${savingsRate.toFixed(1)}% • Monthly`;
+        ? periodLabel
+        : `${isPositive ? '+' : ''}${savingsRate.toFixed(1)}% • ${periodLabel}`;
 
     return (
         <motion.div
@@ -28,9 +28,9 @@ export default function BalanceCard({ totalBalance, income, expenses, currency }
             />
 
             <div className="flex justify-between items-start mb-4">
-                <span className="text-gray-500 text-xs font-black tracking-[0.2em] flex items-center gap-2">
+                <span className="text-gray-500 text-xs font-black tracking-[0.2em] flex items-center gap-2 uppercase">
                     <TrendingUp size={14} className="text-neon-green" />
-                    TOTAL NET WORTH
+                    {periodLabel === 'All Time' ? 'Total Net Balance' : `${periodLabel} Net Flow`}
                 </span>
                 <div className={`px-3 py-1 text-[10px] font-black rounded-full border ${savingsRate === null
                         ? 'bg-white/5 text-gray-500 border-white/10'

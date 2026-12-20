@@ -173,8 +173,7 @@ export default function EditProfileModal({ isOpen, onClose, user, onSave }) {
                                     <input
                                         type="email"
                                         value={formData.email}
-                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                        className="w-full glass bg-white/5 border-white/5 rounded-2xl px-5 py-4 text-white font-black tracking-tight focus:outline-none focus:bg-white/10 focus:border-white/20 transition-all opacity-60 cursor-not-allowed"
+                                        className="w-full glass bg-white/5 border-white/5 rounded-2xl px-5 py-4 text-white font-black tracking-tight focus:outline-none opacity-60 cursor-not-allowed"
                                         readOnly
                                     />
                                 </div>
