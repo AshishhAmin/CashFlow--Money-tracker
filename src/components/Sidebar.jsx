@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Home, BarChart2, CreditCard, User, Wallet, Crown } from 'lucide-react';
+import { Home, BarChart2, CreditCard, HandCoins, User, Wallet, Crown } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -9,6 +9,7 @@ export default function Sidebar({ onOpenPremium, isPremium }) {
         { id: 'home', icon: Home, label: 'Dashboard', path: '/dashboard' },
         { id: 'stats', icon: BarChart2, label: 'Analytics', path: '/analytics' },
         { id: 'cards', icon: CreditCard, label: 'My Cards', path: '/cards' },
+        { id: 'debts', icon: HandCoins, label: 'Debt Holder', path: '/debt-holders' },
         { id: 'profile', icon: User, label: 'Profile', path: '/profile' },
     ], []);
 

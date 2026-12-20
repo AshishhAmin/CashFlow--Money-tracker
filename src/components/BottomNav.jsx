@@ -1,4 +1,4 @@
-import { Home, BarChart2, CreditCard, User } from 'lucide-react';
+import { Home, BarChart2, CreditCard, HandCoins, User } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -8,19 +8,20 @@ export default function BottomNav() {
         { id: 'home', icon: Home, label: 'Home', path: '/dashboard' },
         { id: 'stats', icon: BarChart2, label: 'Stats', path: '/analytics' },
         { id: 'cards', icon: CreditCard, label: 'Cards', path: '/cards' },
+        { id: 'debts', icon: HandCoins, label: 'Debts', path: '/debt-holders' },
         { id: 'profile', icon: User, label: 'Profile', path: '/profile' },
     ];
 
     return (
         <div className="fixed bottom-6 left-4 right-4 max-w-lg mx-auto md:hidden z-50">
-            <div className="glass-card flex justify-around items-center px-4 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.5)] border-white/10">
+            <div className="glass-card flex justify-around items-center px-2 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.5)] border-white/10">
                 {navItems.map((item) => {
                     const isActive = location.pathname === item.path;
                     return (
                         <Link
                             key={item.id}
                             to={item.path}
-                            className="relative flex flex-col items-center gap-1 py-1 px-3 min-w-[64px] transition-all duration-300"
+                            className="relative flex flex-col items-center gap-1 py-1 px-2 min-w-[52px] transition-all duration-300"
                         >
                             <motion.div
                                 animate={isActive ? { y: -4, scale: 1.1 } : { y: 0, scale: 1 }}
